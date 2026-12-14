@@ -15,9 +15,10 @@
                      -Check (only say whether an update is available)   -Undo (put back the previous version)
                      -Force (install even if the version is not newer)   -Yes (do not ask questions)
                      -Relaunch (used by the app's "Check for updates": reopen the gallery afterwards, even if nothing changed)
+                     -Ffmpeg (also install ffmpeg if it is missing or too old, without asking)   -NoFfmpeg (never offer it)
     Works with the PowerShell 5.1 that comes with Windows 10 and 11.
 #>
-param([string]$Package, [string]$Zip, [string]$Root, [switch]$Check, [switch]$Undo, [switch]$Force, [switch]$Yes, [switch]$Relaunch)
+param([string]$Package, [string]$Zip, [string]$Root, [switch]$Check, [switch]$Undo, [switch]$Force, [switch]$Yes, [switch]$Relaunch, [switch]$Ffmpeg, [switch]$NoFfmpeg)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
@@ -306,6 +307,68 @@ function Restore-Backup([string]$bdir, [string]$root, [string]$appDir) {
     return $r
 }
 
+# ---------- optional component: ffmpeg (tools\ffmpeg\bin) ----------
+function Get-Components([string]$root) {
+    foreach ($f in @((JP $root 'tools\update\components.json'), (Join-Path $PSScriptRoot 'components.json'))) {
+        if (Test-Path -LiteralPath $f) { try { return Read-Json $f } catch {} } }
+    return $null
+}
+function Get-FfmpegStatus([string]$root, $c) {
+    $bin = JP $root 'tools\ffmpeg\bin'
+    $ff = Join-Path $bin 'ffmpeg.exe'; $fp = Join-Path $bin 'ffprobe.exe'
+    if (-not (Test-Path -LiteralPath $ff)) { return @{ ok = $false; installed = $null; reason = 'ffmpeg is not in tools\ffmpeg\bin' } }
+    if (-not (Test-Path -LiteralPath $fp)) { return @{ ok = $false; installed = $null; reason = 'ffprobe.exe is missing from tools\ffmpeg\bin' } }
+    $line = ''
+    try { $line = [string](& $ff -hide_banner -version 2>$null | Select-Object -First 1) } catch {}
+    if (-not $line) { try { $line = [string](& $ff -version 2>$null | Select-Object -First 1) } catch {} }
+    $v = ''; if ($line -match 'version\s+(\S+)') { $v = $Matches[1] }
+    if ($v -match '^n?(\d+(\.\d+)+)') {
+        $ok = (Ver $Matches[1]) -ge (Ver ([string]$c.minVersion))
+        return @{ ok = $ok; installed = $v; reason = $(if ($ok) { '' } else { 'ffmpeg ' + $Matches[1] + ' is older than ' + $c.minVersion }) }
+    }
+    if ($v -match '^(\d{4}-\d{2}-\d{2})-git') {
+        $ok = $Matches[1] -ge [string]$c.minGitDate
+        return @{ ok = $ok; installed = $v; reason = $(if ($ok) { '' } else { 'this ffmpeg build (' + $Matches[1] + ') is older than ' + $c.minVersion }) }
+    }
+    return @{ ok = $true; installed = $v; reason = '' }        # unknown style (e.g. N-12345 nightly): don't nag
+}
+function Install-Ffmpeg([string]$root, $c) {
+    $mb = [math]::Round([int64]$c.size / 1MB)
+    Say ('Downloading ffmpeg ' + $c.version + ' (' + $mb + ' MB, ' + $c.source + ')...') 'Cyan'
+    $t = Join-Path ([IO.Path]::GetTempPath()) ('gallery-ffmpeg-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $z = Join-Path $t 'ffmpeg.zip'
+    Get-Url ([string]$c.url) $z
+    if ((Hash $z) -ne ([string]$c.sha256).ToLower()) { Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue; throw 'The ffmpeg download does not match its checksum. Nothing was changed.' }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($z)
+    try {
+        $pairs = @()
+        foreach ($p in $c.files.PSObject.Properties) {
+            $e = $zip.GetEntry($p.Name); if (-not $e) { throw ('The ffmpeg download is missing ' + $p.Name + '. Nothing was changed.') }
+            if ($p.Value -notmatch '^tools/ffmpeg/[^/]+(/[^/]+)?$') { throw 'Refusing an ffmpeg file outside tools\ffmpeg.' }
+            $dest = JP $root $p.Value
+            New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $dest + '.new', $true)
+            $pairs += $dest
+        }
+        foreach ($d in $pairs) { Move-Item -LiteralPath ($d + '.new') -Destination $d -Force }
+    } finally { $zip.Dispose(); Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue }
+    Say ('  installed ffmpeg ' + $c.version + ' in tools\ffmpeg\bin') 'Green'
+}
+function Invoke-FfmpegStep([string]$root) {
+    if ($NoFfmpeg -or -not $root) { return 0 }
+    $comp = Get-Components $root; if (-not $comp -or -not $comp.ffmpeg) { return 0 }
+    $c = $comp.ffmpeg; $st = Get-FfmpegStatus $root $c
+    if ($st.ok) { return 0 }
+    Say ''
+    Say ('ffmpeg: ' + $st.reason + '. It is needed for HEIC/RAW photos and some videos.') 'Yellow'
+    if ($Check) { return 0 }
+    $go = [bool]$Ffmpeg
+    if (-not $go -and -not $Yes) { $go = Ask ('Download ffmpeg ' + $c.version + ' (' + [math]::Round([int64]$c.size / 1MB) + ' MB) into tools\ffmpeg now?') }
+    if (-not $go) { Say 'Skipped. You can get it later with Check for updates.' 'DarkGray'; return 0 }
+    try { Close-App (Find-AppDir $root); Install-Ffmpeg $root $c; return 0 } catch { Say ('ffmpeg was not installed: ' + $_.Exception.Message) 'Red'; return 2 }
+}
+
 function Open-Gallery([string]$root) {
     if (-not $root) { return }
     $ad = Find-AppDir $root
@@ -391,6 +454,7 @@ try {
 $script:GalleryRoot = $null
 $out = @(Invoke-Main)
 $code = 0; if ($out.Count -gt 0 -and $out[-1] -is [int]) { $code = $out[-1] }
+if ($code -eq 0 -and -not $Undo) { $fc = @(Invoke-FfmpegStep $script:GalleryRoot); if ($fc.Count -gt 0 -and $fc[-1] -is [int]) { $code = $fc[-1] } }
 if ($Relaunch) {
     if ($code -ne 0) { Read-Host 'Press Enter to reopen the gallery' | Out-Null } else { Say 'Reopening the gallery...' 'Cyan'; Start-Sleep -Seconds 2 }
     try { Open-Gallery $script:GalleryRoot } catch { Say ('Could not reopen the gallery: ' + $_.Exception.Message) 'Yellow' }

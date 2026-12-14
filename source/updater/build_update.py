@@ -36,6 +36,7 @@ ALLOW = [r"^START HERE\.html$", r"^[^/]+\.(bat|cmd|ps1|txt)$", r"^gallery/[^/]+\
 UPDATER_FILES = [  # (source under src/, target on the drive)
     ("tools/update/update.ps1", "tools/update/update.ps1"),
     ("tools/update/Undo last update.bat", "tools/update/Undo last update.bat"),
+    ("tools/update/components.json", "tools/update/components.json"),
     ("Update Gallery.bat", "Update Gallery.bat"),
 ]
 

@@ -1,0 +1,17 @@
+{
+  "ffmpeg": {
+    "about": "ffmpeg plays videos browsers can't and converts HEIC, RAW and TIF photos. Optional; offered when tools\\ffmpeg\\bin has no ffmpeg/ffprobe or one older than minVersion.",
+    "minVersion": "7.1",
+    "minGitDate": "2024-10-01",
+    "version": "8.1.2",
+    "source": "gyan.dev essentials build, GitHub mirror",
+    "url": "https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-essentials_build.zip",
+    "sha256": "db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec",
+    "size": 109728040,
+    "files": {
+      "ffmpeg-8.1.2-essentials_build/bin/ffmpeg.exe": "tools/ffmpeg/bin/ffmpeg.exe",
+      "ffmpeg-8.1.2-essentials_build/bin/ffprobe.exe": "tools/ffmpeg/bin/ffprobe.exe",
+      "ffmpeg-8.1.2-essentials_build/LICENSE": "tools/ffmpeg/LICENSE.txt"
+    }
+  }
+}

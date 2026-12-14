@@ -1,6 +1,7 @@
 {
   "version": "1.3.2",
   "notes": [
+    "Check for updates can also install ffmpeg 8.1.2 (gyan.dev build, checksum-verified) when tools\\ffmpeg is missing or older than 7.1. It asks first",
     "iPhone HEIC photos show at full quality (needs ffmpeg 7.1+ with ffprobe in tools\\ffmpeg\\bin)",
     "RAW photos no longer swap to a smaller or differently processed image",
     "Smooth video zoom: the Enhance picture sharpening now runs on the graphics card",

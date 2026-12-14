@@ -328,7 +328,7 @@ function side(){
   h+='<div class="grow" data-t="ind" title="Drop a person here to take them out of a folder"><button class="gtog" data-g="ind" title="Open or close">'+(X.ind===false?'\u25B8':'\u25BE')+'</button><span class="gname" data-g="ind">Individuals</span></div>';
   if(X.ind!==false)L.filter(t=>!isG(t)).forEach(t=>{const v=pv(t);if(v)h+=row(v,t,t)});
   h+='</details><button class="btn sm" id="gadd">+ New folder</button>'}
- h+='<p class="note">Drag a person onto a folder, or drag to reorder. Stars, hearts, rotations and folders live in this browser only. <b>Save favorites file</b> makes a full backup (<code>gallery/favorites.js</code>) that restores everything on another computer or after a rename.</p><button class="btn sm'+(unsaved?' on':'')+'" id="sfw">Save favorites file</button> <button class="btn sm" id="sld">Load favorites file…</button>'+(RFR?'<button class="btn sm" id="rfr" title="Update descriptions, people, places and other details from Immich (Ctrl+Shift+R in the app)">Refresh from Immich…</button>':'')+(UPD?' <button class="btn sm'+(UPD.available?' on':'')+'" id="upd" title="Get the newest version of this gallery viewer and app. Photos and favorites are not touched.">'+(UPD.available?'Update to version '+esc(UPD.latest)+'…':'Check for updates')+'</button>':'');
+ h+='<p class="note">Drag a person onto a folder, or drag to reorder. Stars, hearts, rotations and folders live in this browser only. <b>Save favorites file</b> makes a full backup (<code>gallery/favorites.js</code>) that restores everything on another computer or after a rename.</p><button class="btn sm'+(unsaved?' on':'')+'" id="sfw">Save favorites file</button> <button class="btn sm" id="sld">Load favorites file…</button>'+(RFR?'<button class="btn sm" id="rfr" title="Update descriptions, people, places and other details from Immich (Ctrl+Shift+R in the app)">Refresh from Immich…</button>':'')+(UPD?' <button class="btn sm'+(UPD.available||(UPD.ffmpeg&&!UPD.ffmpeg.ok)?' on':'')+'" id="upd" title="Get the newest version of this gallery viewer and app. Photos and favorites are not touched.">'+(UPD.available?'Update to version '+esc(UPD.latest)+'…':(UPD.ffmpeg&&!UPD.ffmpeg.ok)?'Update ffmpeg…':'Check for updates')+'</button>':'');
  $('#side').innerHTML=h;
  const d=$('#side details');if(d)d.ontoggle=()=>{PREF.po=d.open;saveP()};
  $('#sfw').onclick=writeStarFile;{const g=$('#getf');if(g)g.onclick=getFaces}if(UPD)$('#upd').onclick=updClick;if(RFR)$('#rfr').onclick=()=>window.open('/refresh','immich-refresh','width=920,height=760');$('#sld').onclick=()=>$('#lf').click()}
@@ -840,13 +840,17 @@ async function updClick(){
  msg('Checking for updates...');let j;
  try{j=await (await fetch('/api/update/check?fresh=1')).json()}catch(e){msg('Could not check for updates.');return}
  UPD=Object.assign(UPD||{},j);side();
- if(j.error){msg('Could not check for updates: '+j.error);return}
- if(!j.available){msg('You have the newest version ('+j.current+').');return}
- const notes=(j.notes||[]).map(n=>'  - '+n).join('\n');
- if(!j.canInstall){msg('Version '+j.latest+' is available. Run "Update Gallery.bat" in the gallery folder to install it.');return}
- if(!confirm('Version '+j.latest+' is available (you have '+j.current+').\n\n'+notes+'\n\nThe gallery will close, update (usually under a minute), and open again.\nYour photos, videos and favorites are not touched.\n\nUpdate now?'))return;
+ const ffNeed=!!(j.ffmpeg&&!j.ffmpeg.ok);
+ if(j.error&&!ffNeed){msg('Could not check for updates: '+j.error);return}
+ if(!j.available&&!ffNeed){msg('You have the newest version ('+j.current+').');return}
+ if(!j.canInstall){msg((j.available?'Version '+j.latest+' is available. ':'ffmpeg needs updating. ')+'Run "Update Gallery.bat" in the gallery folder to install it.');return}
+ if(j.available){const notes=(j.notes||[]).map(n=>'  - '+n).join('\n');
+  if(!confirm('Version '+j.latest+' is available (you have '+j.current+').\n\n'+notes+'\n\nThe gallery will close, update (usually under a minute), and open again.\nYour photos, videos and favorites are not touched.\n\nUpdate now?'))return}
+ let ff=false;
+ if(ffNeed)ff=confirm('ffmpeg: '+j.ffmpeg.reason+'.\nIt is needed for HEIC and RAW photos and for videos the browser cannot play.\n\nDownload ffmpeg '+j.ffmpeg.offer+' ('+j.ffmpeg.sizeMB+' MB, '+j.ffmpeg.source+') into tools\\ffmpeg'+(j.available?' as part of this update':'')+'?'+(j.available?'':'\n\nThe gallery will close while it installs and open again.'));
+ if(!j.available&&!ff)return;
  try{if(typeof postFav==='function')await postFav()}catch(e){}
- const r=await fetch('/api/update/install',{method:'POST',headers:{'X-Gallery':'1'}}).catch(()=>null);
+ const r=await fetch('/api/update/install',{method:'POST',headers:{'X-Gallery':'1','Content-Type':'application/json'},body:JSON.stringify({ffmpeg:ff})}).catch(()=>null);
  if(!r||!r.ok){let t='';try{t=(await r.json()).error}catch(e){}msg('Could not start the update. '+(t||'Run "Update Gallery.bat" in the gallery folder instead.'));return}
  msg('Updating... the gallery will open again when it is done.')}
 let RFR=false;   /* "Refresh from Immich" exists only when the app's server offers it */
