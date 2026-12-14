@@ -159,9 +159,9 @@ a.vp-link{color:var(--acc,#8fb7c9);word-break:break-all}
   cursor:pointer;z-index:3;transition:opacity .25s;white-space:pre}
 .vp-zpill:hover{background:rgba(0,0,0,.8)}
 .vp-idle .vp-zpill{opacity:0}
-.vp-enh .vp-video{filter:url(#gvp-sharpen) contrast(1.06) saturate(1.12)}
+.vp-enh-css .vp-video{filter:contrast(1.06) saturate(1.12)}
+.vp-glv{display:block}
 .vp-mnote{padding:8px 14px 4px;font-size:12px;opacity:.7;max-width:260px;line-height:1.35}
 .vp-mi em{white-space:nowrap}
 .vp-menu .vp-opt em{font-size:12px;opacity:.6}
-.vp-video{transition:transform .12s ease-out}
-.vp-panning .vp-video{transition:none}
+.vp-video{transition:none}

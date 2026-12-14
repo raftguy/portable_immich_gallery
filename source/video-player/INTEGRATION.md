@@ -67,10 +67,10 @@ Play/pause, replay at the end, volume with slider (scroll wheel works on it), cu
 ## Size, zoom and picture
 
 - Settings > Size: **Fit to screen** (default), **Up to 2x** (never enlarges past twice the video's own size, so low resolution video stays sharper), **Actual size**. Remembered.
-- Mouse wheel over the video zooms around the pointer, as do the zoom buttons in the control bar and + / -. Range 10% to 800%, where 100% is the Size setting (normally fitted). Below 100% the video shrinks in the middle of the screen. Drag to move around when zoomed in; the "Zoom 41% x" pill resets it. Zoom is a GPU transform, so playback doesn't stutter.
+- Mouse wheel over the video zooms around the pointer, as do the zoom buttons in the control bar and + / -. Range 10% to 800%, where 100% is the Size setting (normally fitted). Below 100% the video shrinks in the middle of the screen. Drag to move around when zoomed in; the "Zoom 41% x" pill resets it. Zoom is a GPU transform eased per animation frame (about 70 ms) and anchored under the pointer; nothing reads layout while it animates.
 - Clicks: click = play/pause, double click (or double tap) on the left or right third = back/forward 10 s with the stacking "10 seconds" animation, and further clicks on that side keep adding 10 s; double click in the middle = full screen.
 - The script switches off any linked video-player.css and uses its built-in copy, so an old .css on the drive can't break it.
-- Settings > Enhance picture: light sharpening plus a little contrast and colour (CSS/SVG filter, done by the graphics card). Remembered. Helps tape and other SD video; leave off for phone video.
+- Settings > Enhance picture: light sharpening plus a little contrast and colour, drawn on the graphics card with WebGL on a canvas that sits over the video and gets the same zoom transform, so it costs the same at any zoom. Not used for video wider than 2560 px. If the page can't read the video's pixels (opened from file://), only the contrast/colour part is applied, with CSS. Remembered.
 
 ## Tape video (Digital8 / MiniDV)
 

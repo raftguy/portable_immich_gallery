@@ -3,6 +3,7 @@
   "notes": [
     "iPhone HEIC photos show at full quality (needs ffmpeg 7.1+ with ffprobe in tools\\ffmpeg\\bin)",
     "RAW photos no longer swap to a smaller or differently processed image",
+    "Smooth video zoom: the Enhance picture sharpening now runs on the graphics card",
     "The info panel says what is shown and why full quality isn't available",
     "Downloads now come as one Gallery Files folder laid out like the drive, with the desktop app included",
     "Refresh from Immich inside the app: new descriptions, people, faces, albums and tags (sidebar button or Ctrl+Shift+R)",
