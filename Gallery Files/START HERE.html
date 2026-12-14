@@ -30,7 +30,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
 .note{color:var(--mute);font-size:12px;line-height:1.45;margin:8px 10px}
 .note code{color:var(--ink);font-size:11px}
 #main{flex:1;overflow:auto;padding:22px 26px}
-#head{margin-bottom:14px}#hrow{display:flex;align-items:center;gap:16px}#hav{width:72px;height:72px;border-radius:50%;background:#33373d no-repeat;flex:none}#hav[hidden]{display:none}#hav,[data-ini]{display:inline-flex;align-items:center;justify-content:center;color:#cfd3d8;font-weight:600;font-size:24px}.sav[data-ini]{font-size:10px}.av[data-ini]{font-size:20px}#hact{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}#hact:empty{display:none}
+#head{margin-bottom:14px}#hrow{display:flex;align-items:center;gap:16px}#hav{width:72px;height:72px;border-radius:50%;background:#33373d no-repeat;flex:none}#hav[hidden]{display:none}#hav[data-ini],.sav[data-ini],.av[data-ini]{display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:600;line-height:1;letter-spacing:.02em;text-align:center;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.25)}#hav[data-ini]{font-size:26px}.sav[data-ini]{font-size:10px;vertical-align:middle}.av[data-ini]{font-size:21px}#hact{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}#hact:empty{display:none}
 .sav{display:inline-block;width:24px;height:24px;border-radius:50%;background:#33373d no-repeat;vertical-align:-7px;margin-right:9px}
 #grid.picking .tile{cursor:crosshair}#grid.picking .tile:hover{outline:3px solid var(--acc);outline-offset:-3px}#head h2{font:400 32px/1.15 var(--serif);margin:0}
 #sub{color:var(--mute);margin-top:4px}#desc{margin-top:6px;max-width:70ch}
@@ -69,7 +69,8 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
 .tb{display:flex;align-items:center;gap:2px;flex-wrap:wrap;justify-content:flex-end}
 .ib{width:40px;height:40px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#f2f2f2;text-decoration:none;flex:none}
 .ib:hover{background:rgba(255,255,255,.14)}.ib.on{color:var(--acc)}.ib svg{width:22px;height:22px;fill:currentColor;pointer-events:none}
-#ht.on{color:#ef6f7f}
+#ht.on{color:#ef6f7f}.ib.dim{opacity:.45}
+#toast{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);z-index:4;max-width:min(640px,90%);background:rgba(20,22,26,.94);color:#f2f2f2;border:1px solid #3a3e45;border-radius:10px;padding:10px 16px;font-size:14px;line-height:1.4;opacity:0;pointer-events:none;transition:opacity .2s;text-align:center}#toast.on{opacity:1}
 .tsep{width:1px;height:22px;background:rgba(255,255,255,.25);margin:0 4px}
 .arrow{position:absolute;top:50%;transform:translateY(-50%);width:52px;height:52px;border-radius:50%;z-index:2;color:#fff;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
 .arrow svg{width:34px;height:34px;fill:currentColor}.arrow:hover{background:rgba(0,0,0,.6)}#prev{left:14px}#next{right:14px}
@@ -296,6 +297,7 @@ function side(){
  if(views.some(v=>v.g==='c')){
   const pv=n=>views.find(v=>v.g==='c'&&v.name===n),L=layout(),isG=t=>t.slice(0,2)==='g:';
   h+='<details'+(PREF.po?' open':'')+'><summary>People</summary>';
+  if(!anyFaces()&&!hasPics())h+='<div class="note" style="margin-top:0">No face boxes or people pictures yet. '+(RFR?'<button class="btn sm" id="getf" style="margin:6px 0 0">Get them from Immich\u2026</button>':'Open the gallery with the app and use <b>Refresh from Immich</b>.')+'</div>';
   L.filter(isG).forEach(t=>{const g=X.groups.find(x=>'g:'+x.id===t);
    h+='<div class="gbox"><div class="grow" draggable="true" data-t="'+esc(t)+'"><button class="gtog" data-g="'+g.id+'" title="Open or close">'+(g.open===false?'\u25B8':'\u25BE')+'</button><span class="gname" data-g="'+g.id+'">'+esc(g.name)+'</span><button class="gren" data-g="'+g.id+'" title="Rename folder">\u270E</button><button class="gdel" data-g="'+g.id+'" title="Delete folder (people stay in your list)">\u00D7</button></div>';
    if(g.open!==false)g.people.forEach(n=>{const v=pv(n);if(v)h+=row(v,n,n)});h+='</div>'});
@@ -305,7 +307,7 @@ function side(){
  h+='<p class="note">Drag a person onto a folder, or drag to reorder. Stars, hearts, rotations and folders live in this browser only. <b>Save favorites file</b> makes a full backup (<code>gallery/favorites.js</code>) that restores everything on another computer or after a rename.</p><button class="btn sm'+(unsaved?' on':'')+'" id="sfw">Save favorites file</button> <button class="btn sm" id="sld">Load favorites file…</button>'+(RFR?'<button class="btn sm" id="rfr" title="Update descriptions, people, places and other details from Immich (Ctrl+Shift+R in the app)">Refresh from Immich…</button>':'')+(UPD?' <button class="btn sm'+(UPD.available?' on':'')+'" id="upd" title="Get the newest version of this gallery viewer and app. Photos and favorites are not touched.">'+(UPD.available?'Update to version '+esc(UPD.latest)+'…':'Check for updates')+'</button>':'');
  $('#side').innerHTML=h;
  const d=$('#side details');if(d)d.ontoggle=()=>{PREF.po=d.open;saveP()};
- $('#sfw').onclick=writeStarFile;if(UPD)$('#upd').onclick=updClick;if(RFR)$('#rfr').onclick=()=>window.open('/refresh','immich-refresh','width=920,height=760');$('#sld').onclick=()=>$('#lf').click()}
+ $('#sfw').onclick=writeStarFile;{const g=$('#getf');if(g)g.onclick=getFaces}if(UPD)$('#upd').onclick=updClick;if(RFR)$('#rfr').onclick=()=>window.open('/refresh','immich-refresh','width=920,height=760');$('#sld').onclick=()=>$('#lf').click()}
 function place(tok,tg){if(tok===tg)return;const isG=t=>t&&t.slice(0,2)==='g:';
  if(isG(tok)&&tg&&!isG(tg)){const g=X.groups.find(g=>g.people.indexOf(tg)>=0);if(g)tg='g:'+g.id}
  X.order=X.order.filter(t=>t!==tok);X.groups.forEach(g=>g.people=g.people.filter(n=>n!==tok));
@@ -449,7 +451,14 @@ function facesOf(a){const out=[],n=v=>typeof v==='number'?v:parseFloat(v);
  (a.unassignedFaces||a.faces||[]).forEach(f=>add(f.name||(f.person&&f.person.name)||'',f));
  if(!out.length&&!FWARN&&(a.people||[]).some(p=>p&&p.faces&&p.faces.length)){FWARN=1;console.warn('Face data found but not understood. First face looks like:',JSON.stringify(a.people.find(p=>p&&p.faces&&p.faces.length).faces[0]))}
  return out}
-let FWARN=0;
+let FWARN=0,HASF=null;
+function anyFaces(){if(HASF!==null)return HASF;HASF=!!(PF&&Object.keys(PF).length)||M.assets.some(a=>(a.unassignedFaces&&a.unassignedFaces.length)||(a.people||[]).some(p=>p&&p.faces&&p.faces.length));return HASF}
+const hasPics=()=>Object.keys(PBN).length>0||M.people.some(p=>p&&p.thumbnail);
+const NOFACE='This gallery has no face data or people pictures yet. ';
+function getFaces(){if(RFR){window.open('/refresh','immich-refresh','width=920,height=760');toast('In the window that opened, keep People and face boxes and People pictures ticked, then click Refresh.')}
+ else toast(NOFACE+'Open the gallery with the app and use Refresh from Immich (People and face boxes, People pictures), or run tools\\immich\\Refresh from Immich.bat.',12000)}
+let tT=0;function toast(t,ms){if($('#lb').hidden){msg(t);return}let e=$('#toast');if(!e){e=document.createElement('div');e.id='toast';$('#view').appendChild(e)}
+ e.textContent=t;e.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('on'),ms||7000)}
 /* ---------- people pictures: your choice > Immich's picture (people.js) > the largest face we can find ---------- */
 let AVC={},PICK=null;const MP={};M.people.forEach(p=>{if(p&&p.name)MP[p.name]=p});
 function faceFor(name,id){const a=A[id];if(!a)return null;let b=null;facesOf(a).forEach(f=>{if(f.name===name&&(!b||f.w*f.h>b.w*b.h))b=f});return b}
@@ -465,10 +474,12 @@ function avStyle(name,S,big){const ft=X.feat&&X.feat[name];
  const p=PBN[name],mp=MP[name],th=(p&&p.thumb)||(mp&&mp.thumbnail);if(th)return 'background-image:'+cssu(th)+';background-size:cover;background-position:center';
  const b=bestFace(name);return b?cropStyle(A[b.a],b.f,S,big):''}
 const ini=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
-function avSpan(cls,name,S,big){const st=avStyle(name,S,big);return '<span class="'+cls+'"'+(st?' style="'+st+'">':' data-ini>'+esc(ini(name)))+'</span>'}
+const hue=n=>{let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return h%360};
+const iniBg=n=>'background:linear-gradient(135deg,hsl('+hue(n)+',42%,46%),hsl('+((hue(n)+40)%360)+',46%,34%))';
+function avSpan(cls,name,S,big){const st=avStyle(name,S,big);return '<span class="'+cls+'"'+(st?' style="'+st+'">':' data-ini style="'+iniBg(name)+'">'+esc(S<=30?ini(name).slice(0,1):ini(name)))+'</span>'}
 function setFeatured(name,id){X.feat=X.feat||{};if(id)X.feat[name]={a:id};else delete X.feat[name];saveF();side();if(V(vk)&&V(vk).g==='c')personHead(V(vk));renderInfo()}
 function personHead(v){const pv=v.g==='c',hav=$('#hav');hav.hidden=!pv;$('#hact').innerHTML='';if(!pv){stopPick();return}
- {const st=avStyle(v.name,72,true);hav.style.cssText=st;hav.textContent=st?'':ini(v.name)}
+ {const st=avStyle(v.name,72,true);hav.style.cssText=st||iniBg(v.name);hav.textContent=st?'':ini(v.name);hav.toggleAttribute('data-ini',!st)}
  $('#hact').innerHTML='<button class="btn sm" id="pfeat" style="margin:0">Select featured photo</button>'+(X.feat&&X.feat[v.name]?'<button class="btn sm" id="pfres" style="margin:0">'+(PBN[v.name]||(MP[v.name]&&MP[v.name].thumbnail)?'Use Immich picture':'Reset picture')+'</button>':'');
  $('#pfeat').onclick=()=>{PICK=v.name;$('#grid').classList.add('picking');msg('Click a photo of '+v.name+' to use as their picture. Press Esc to cancel.')};
  const r=$('#pfres');if(r)r.onclick=()=>setFeatured(v.name,null)}
@@ -548,7 +559,7 @@ function infoHtml(a){const d=det(a),vid=a.type==='VIDEO',q=(k,v,label)=>'<button
   ppl.forEach(f=>{const cf=X.feat&&X.feat[f.name]&&X.feat[f.name].a===a.id;
    h+='<div class="per" data-n="'+esc(f.name)+'"><button class="pav" data-q="'+esc('person:'+qv(f.name))+'" title="Search for '+esc(f.name)+'">'+avSpan('av',f.name,60,true)+'<span>'+esc(f.name)+'</span></button>'
     +(f.w&&!cf?'<button class="setf" data-feat="'+esc(f.name)+'" title="Use this face as '+esc(f.name)+'\u2019s picture" aria-label="Use as picture">'+svg('img')+'</button>':'')+'</div>'});
-  h+='</div>'+(unnamed?'<div class="sm" style="color:var(--mute);margin-top:8px">'+unnamed+' face'+(unnamed>1?'s':'')+' without a name</div>':'')+'</section>'}
+  h+='</div>'+(!anyFaces()?'<div style="color:var(--mute);margin-top:8px;font-size:13px">No face boxes or pictures yet. <a href="#" id="getf2">Get them from Immich</a></div>':'')+(unnamed?'<div class="sm" style="color:var(--mute);margin-top:8px">'+unnamed+' face'+(unnamed>1?'s':'')+' without a name</div>':'')+'</section>'}
  h+='<section><h4>Details</h4>';
  const dy=day(a)||d.when.slice(0,10);
  if(dy){const t=d.when.slice(11,16),dt=new Date(dy+'T12:00:00');
@@ -574,6 +585,7 @@ function renderInfo(){if($('#lb').hidden||$('#info').hidden)return;$('#info').in
 function toggleInfo(on){PREF.info=on==null?!PREF.info:!!on;saveP();$('#info').hidden=!PREF.info;$('#inf').classList.toggle('on',PREF.info);renderInfo();requestAnimationFrame(refit)}
 function seekVideo(t){if(VP&&VP.seek){VP.seek(t);return}const o=$('#obj');if(o.seekTo){o.seekTo(t);return}const v=o.querySelector('video');if(v){v.currentTime=t;v.play().catch(()=>{})}}
 $('#info').onclick=e=>{if(e.target.closest('#infx')){toggleInfo(false);return}
+ if(e.target.id==='getf2'){e.preventDefault();getFaces();return}
  const sf=e.target.closest('[data-feat]');if(sf){setFeatured(sf.dataset.feat,curId());msg('Picture updated for '+sf.dataset.feat+'.');return}
  const ts=e.target.closest('[data-ts]');if(ts){e.preventDefault();seekVideo(+ts.dataset.ts);return}
  const qq=e.target.closest('[data-q]');if(qq){searchFor(qq.dataset.q);return}
@@ -608,7 +620,7 @@ function show(){tok++;killVP();CHAPS=[];const it=items[li],a=cur(),o=$('#obj'),v
  $('#count').textContent=(li+1)+' of '+items.length;$('#orig').href=U(a.path);$('#vlc').style.display=vid?'':'none';$('#orig').style.display=vid?'none':'';$('#vlc').onclick=()=>vlcPlay(a);
  ['zo','zr','zi','rl','rr','mf','rx'].forEach(i=>$('#'+i).style.display=vid?'none':'');
  document.querySelectorAll('.tsep.pt').forEach(s=>s.style.display=vid?'none':'');
- $('#fb').style.display=(!vid&&nf)?'':'none';
+ $('#fb').style.display=(!vid&&(nf||!anyFaces()))?'':'none';$('#fb').classList.toggle('dim',!vid&&!nf);$('#fb').title=nf?'Show face boxes  f':anyFaces()?'No faces found in this photo':'No face data yet: click to get it from Immich';
  $('#prev').disabled=li<=0;$('#next').disabled=li>=items.length-1;
  syncHearts();
  $('#vars').innerHTML=it.vars.length>1?it.vars.map((id,j)=>'<button class="ch'+(j===vi?' on':'')+'" data-j="'+j+'" title="'+esc(A[id].file)+'"><img data-xid="'+id+'"'+(xf(id)?' style="transform:'+xf(id)+'"':'')+' src="'+thumb(A[id])+'" alt=""></button>').join(''):'';
@@ -617,18 +629,20 @@ function show(){tok++;killVP();CHAPS=[];const it=items[li],a=cur(),o=$('#obj'),v
  [li-1,li+1].forEach(k=>{if(items[k]){const p=A[items[k].vars[0]];if(p.type!=='VIDEO')new Image().src=U(p.preview||p.path)}})}
 function step(d){const k=li+d;if(k<0||k>=items.length)return;li=k;vi=0;show()}
 function zoom(f,cx,cy){if(cur().type==='VIDEO')return;const r=$('#stage').getBoundingClientRect(),
- mx=(cx==null?0:cx-r.left-r.width/2),my=(cy==null?0:cy-r.top-r.height/2),z2=Math.min(8,Math.max(1,z*f)),k=z2/z;
- tx=mx-(mx-tx)*k;ty=my-(my-ty)*k;z=z2;if(z>1)fullNow();if(z===1)tx=ty=0;T()}
+ mx=(cx==null?0:cx-r.left-r.width/2),my=(cy==null?0:cy-r.top-r.height/2),z2=Math.min(8,Math.max(.1,z*f)),k=z2/z;
+ tx=mx-(mx-tx)*k;ty=my-(my-ty)*k;z=Math.abs(z2-1)<.02?1:z2;if(z>1)fullNow();if(z<=1)tx=ty=0;T();zoomNote()}
+/* zoom readout: 100% = fitted to the screen */
+let zT=0;function zoomNote(){const c=$('#count');clearTimeout(zT);c.textContent=(li+1)+' of '+items.length+(z!==1?'  \u00b7  '+Math.round(z*100)+'%':'');}
 function rotateBy(d){if(cur().type==='VIDEO')return;rot=((rot+d)%360+360)%360;ROT[curId()]=rot;saveF();syncXf(curId());refit()}
 function mirror(){if(cur().type==='VIDEO')return;flip*=-1;FLIP[curId()]=flip;saveF();syncXf(curId());T()}
 function resetXform(){if(cur().type==='VIDEO')return;rot=0;flip=1;delete ROT[curId()];delete FLIP[curId()];saveF();syncXf(curId());z=1;tx=ty=0;refit()}
 function toggleFS(){const d=document;if(d.fullscreenElement)d.exitFullscreen().catch(()=>{});else d.documentElement.requestFullscreen().catch(()=>{})}
 document.addEventListener('fullscreenchange',()=>{const b=$('#fs');b.innerHTML=svg(document.fullscreenElement?'fsx':'fs');setTimeout(refit,50)});
 $('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);$('#close').onclick=closeLB;
-$('#zi').onclick=()=>zoom(1.4);$('#zo').onclick=()=>zoom(1/1.4);$('#zr').onclick=()=>{z=1;tx=ty=0;T()};
+$('#zi').onclick=()=>zoom(1.4);$('#zo').onclick=()=>zoom(1/1.4);$('#zr').onclick=()=>{z=1;tx=ty=0;T();zoomNote()};
 $('#rl').onclick=()=>rotateBy(-90);$('#rr').onclick=()=>rotateBy(90);$('#mf').onclick=mirror;$('#rx').onclick=resetXform;
 $('#fs').onclick=toggleFS;$('#inf').onclick=()=>toggleInfo();
-$('#fb').onclick=()=>{const o=$('#obj');o.classList.toggle('nofaces');PREF.faces=!o.classList.contains('nofaces');saveP();$('#fb').classList.toggle('on',PREF.faces);layoutFaces()};
+$('#fb').onclick=()=>{if(!anyFaces()){getFaces();return}if($('#fb').classList.contains('dim')){toast('No faces were found in this photo.');return}const o=$('#obj');o.classList.toggle('nofaces');PREF.faces=!o.classList.contains('nofaces');saveP();$('#fb').classList.toggle('on',PREF.faces);layoutFaces()};
 $('#obj').classList.toggle('nofaces',!PREF.faces);$('#fb').classList.toggle('on',!!PREF.faces);
 $('#vars').onclick=e=>{const b=e.target.closest('.ch');if(b){vi=+b.dataset.j;show()}};
 $('#stage').addEventListener('wheel',e=>{if(cur().type==='VIDEO')return;e.preventDefault();zoom(e.deltaY<0?1.2:1/1.2,e.clientX,e.clientY)},{passive:false});
