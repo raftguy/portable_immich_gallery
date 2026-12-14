@@ -11,7 +11,7 @@ The gallery app now has **Refresh from Immich…** at the bottom of the sidebar,
 - When you click **Close and reload gallery**, the gallery shows the changes. Backups of the previous manifest.json, data.js and people.js go in `gallery\backups\`, which keeps the last 5 runs. A summary is added to `gallery\refresh-log.txt`.
 - If the drive has no manifest.json (for example, an end user's copy), it works from `gallery\data.js` alone.
 
-It arrives with the gallery updater (Update Gallery.bat). The source is in `app/` (`refresh.js`, `refresh.html`).
+It arrives with the gallery updater (Check for updates in the app, or Update Gallery.bat). The source is in `source/app/` (`refresh.js`, `refresh.html`).
 
 ## Python version (optional)
 

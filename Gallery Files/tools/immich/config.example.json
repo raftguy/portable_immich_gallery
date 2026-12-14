@@ -4,7 +4,7 @@
   "parent_album": "",
   "albums_csv": "albums.csv",
   "album_sort": "modified",
-  "output_dir": "E:/Photos Gallery",
+  "output_dir": "E:/Gallery Files",
   "work_dir": "_work",
   "workers": 4,
   "thumbnails": true,

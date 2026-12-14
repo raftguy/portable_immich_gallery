@@ -1,11 +1,14 @@
-# Publish a release on GitHub with a new tag like v1.2.0 to publish an update. Drives with the updater pick it up from
-# https://github.com/raftguy/portable_immich_gallery/releases/latest/download/
+# Publish a release on GitHub with a new tag like v1.2.0 to publish an update.
+# Attaches: update.json + gallery-update-<v>.zip (what Check for updates / Update Gallery.bat use)
+#           Gallery-Files-<v>.zip (the whole Gallery Files folder with the desktop app, no photos)
 name: release
 on:
   release:
     types: [published]
 permissions:
   contents: write
+env:
+  ELECTRON_VERSION: 45.7.0
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -15,12 +18,17 @@ jobs:
         with: {node-version: 22}
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
-      - name: Pack the Electron app code (app.asar)
-        run: npx --yes @electron/asar pack app build/app.asar
-      - name: Build the update
-        run: python updater/build_update.py --version "${GITHUB_REF_NAME#v}" --release --public
-      - name: Publish the release
-        env: {GH_TOKEN: '${{ github.token }}'}
+      - name: Pack the app code (app.asar)
+        run: npx --yes @electron/asar pack source/app build/app.asar
+      - name: Assemble the Windows desktop app
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" updater/dist/release/* --clobber
+          curl -sSLf -o build/electron.zip "https://github.com/electron/electron/releases/download/v${ELECTRON_VERSION}/electron-v${ELECTRON_VERSION}-win32-x64.zip"
+          mkdir -p build/gallery-app && unzip -q build/electron.zip -d build/gallery-app
+          mv build/gallery-app/electron.exe "build/gallery-app/Family Gallery.exe"
+          rm -f build/gallery-app/resources/default_app.asar
+          cp build/app.asar build/gallery-app/resources/app.asar
+      - name: Build the update and the Gallery Files zip
+        run: python source/updater/build_update.py --version "${GITHUB_REF_NAME#v}" --release --public --full-app build/gallery-app
+      - name: Attach to the release
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh release upload "$GITHUB_REF_NAME" source/updater/dist/release/* --clobber

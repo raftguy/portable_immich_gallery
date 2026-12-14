@@ -67,39 +67,71 @@ function Test-GalleryRoot([string]$d) {
     if (-not $d) { return $false }
     try { return (Test-Path -LiteralPath (Join-Path $d 'START HERE.html')) -and (Test-Path -LiteralPath (Join-Path $d 'gallery')) } catch { return $false }
 }
-function Find-Roots {
+function Find-Near([string]$d) {               # this folder, or a gallery folder right inside it (e.g. "Gallery Files")
+    if (Test-GalleryRoot $d) { return @((Resolve-Path -LiteralPath $d).Path) }
+    $hits = @()
+    try { foreach ($c in @(Get-ChildItem -LiteralPath $d -Directory -ErrorAction SilentlyContinue)) {
+            if ($c.Name -notmatch '^(library|gallery|tools|Windows|Program Files.*|ProgramData|Users|\$.*|System Volume Information)$' -and (Test-GalleryRoot $c.FullName)) { $hits += $c.FullName } } } catch {}
+    return $hits
+}
+function Find-Roots {                         # only near this updater: no drive scanning
     $found = New-Object System.Collections.ArrayList
-    $d = $PSScriptRoot
-    for ($i = 0; $i -lt 5 -and $d; $i++) { if (Test-GalleryRoot $d) { [void]$found.Add((Resolve-Path -LiteralPath $d).Path); return $found }; $d = Split-Path -Parent $d }
-    $drives = @()
-    try { $drives = Get-CimInstance Win32_LogicalDisk -ErrorAction Stop | Sort-Object @{e = { if ($_.DriveType -eq 2) { 0 } else { 1 } } } | ForEach-Object { $_.DeviceID + '\' } } catch {
-        $drives = Get-PSDrive -PSProvider FileSystem | ForEach-Object { $_.Root } }
-    foreach ($r in $drives) {
-        if (-not (Test-Path -LiteralPath $r)) { continue }
-        if (Test-GalleryRoot $r) { [void]$found.Add($r); continue }
-        try { Get-ChildItem -LiteralPath $r -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch '^(Windows|Program Files.*|ProgramData|Users|\$.*|System Volume Information)$' } |
-              ForEach-Object { if (Test-GalleryRoot $_.FullName) { [void]$found.Add($_.FullName) } } } catch {}
+    $starts = @($PSScriptRoot); try { $starts += (Get-Location).Path } catch {}
+    foreach ($s in $starts) {
+        $d = $s
+        for ($i = 0; $i -lt 4 -and $d; $i++) {
+            $h = @(Find-Near $d)
+            if ($h.Count -gt 0) { foreach ($x in $h) { if (-not $found.Contains($x)) { [void]$found.Add($x) } }; return $found }
+            $d = Split-Path -Parent $d
+        }
     }
     return $found
 }
+$MemoryFile = $null
+if ($env:LOCALAPPDATA) { $MemoryFile = Join-Path $env:LOCALAPPDATA 'Family Gallery\last-gallery-folder.txt' }
+function Remember-Root([string]$r) {
+    if (-not $MemoryFile) { return }
+    try { New-Item -ItemType Directory -Path (Split-Path -Parent $MemoryFile) -Force | Out-Null; Set-Content -LiteralPath $MemoryFile -Value $r -Encoding UTF8 } catch {}
+}
+function Remembered-Root {
+    if ($MemoryFile -and (Test-Path -LiteralPath $MemoryFile)) { $r = (Get-Content -LiteralPath $MemoryFile | Select-Object -First 1); if ($r -and (Test-GalleryRoot $r.Trim())) { return $r.Trim() } }
+    return $null
+}
+function Choose-Folder {                      # a folder picker where Windows has one, otherwise type or paste the path
+    try {
+        Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+        $f = New-Object System.Windows.Forms.FolderBrowserDialog
+        $f.Description = 'Choose the gallery folder (the one with START HERE.html in it, or the folder that holds "Gallery Files")'
+        $f.ShowNewFolderButton = $false
+        $top = New-Object System.Windows.Forms.Form; $top.TopMost = $true
+        if ($f.ShowDialog($top) -eq [System.Windows.Forms.DialogResult]::OK) { return $f.SelectedPath }
+        return ''
+    } catch {}
+    $a = Read-Host 'Paste the gallery folder''s path (the one with START HERE.html), or Q to quit'
+    if ($a -match '^\s*q\s*$') { return $null }
+    return $a.Trim().Trim('"')
+}
 function Pick-Root {
-    if ($Root) { if (Test-GalleryRoot $Root) { return (Resolve-Path -LiteralPath $Root).Path }; throw "No gallery in '$Root' (it needs START HERE.html and a gallery folder)." }
+    if ($Root) { $h = @(Find-Near $Root); if ($h.Count -eq 1) { return $h[0] }; throw "No gallery in '$Root' (it needs START HERE.html and a gallery folder)." }
+    $r = @(Find-Roots)
+    if ($r.Count -eq 0) { $m = Remembered-Root; if ($m) { $r = @($m) } }
+    if ($r.Count -eq 1) {
+        if ($Yes -or (Ask ('Update the gallery in ' + $r[0] + '?'))) { return $r[0] }
+    } elseif ($r.Count -gt 1) {
+        Say 'More than one gallery was found:' 'Yellow'
+        for ($i = 0; $i -lt $r.Count; $i++) { Say ('  ' + ($i + 1) + ')  ' + $r[$i]) 'White' }
+        if ($Yes) { throw 'More than one gallery found; use -Root.' }
+        $n = Read-Host 'Type the number of the one to update (or press Enter to choose another folder)'
+        $k = 0; if ([int]::TryParse($n, [ref]$k) -and $k -ge 1 -and $k -le $r.Count) { return $r[$k - 1] }
+    }
+    if ($Yes) { throw 'No gallery folder found next to the updater; use -Root.' }
     while ($true) {
-        $r = @(Find-Roots)
-        if ($r.Count -eq 1) { return $r[0] }
-        if ($r.Count -gt 1) {
-            Say 'More than one gallery was found:' 'Yellow'
-            for ($i = 0; $i -lt $r.Count; $i++) { Say ('  ' + ($i + 1) + ')  ' + $r[$i]) 'White' }
-            if ($Yes) { throw 'More than one gallery found; use -Root.' }
-            $n = Read-Host 'Type the number of the one to update'
-            $k = 0; if ([int]::TryParse($n, [ref]$k) -and $k -ge 1 -and $k -le $r.Count) { return $r[$k - 1] }
-            continue
-        }
-        if ($Yes) { throw 'No gallery drive found.' }
-        Say 'Could not find the gallery drive.' 'Yellow'
-        $a = Read-Host 'Plug in the gallery USB drive and press Enter (or type the gallery folder, or Q to quit)'
-        if ($a -match '^\s*q\s*$') { exit 1 }
-        if ($a.Trim()) { $a = $a.Trim().Trim('"'); if (Test-GalleryRoot $a) { return (Resolve-Path -LiteralPath $a).Path }; Say "That folder has no START HERE.html." 'Yellow' }
+        Say 'Choose the gallery folder in the window that opens.' 'White'
+        $c = Choose-Folder
+        if ($null -eq $c -or $c -eq '') { Say 'Nothing was changed.'; exit 1 }
+        $h = @(Find-Near $c)
+        if ($h.Count -ge 1) { return $h[0] }
+        Say ('"' + $c + '" has no START HERE.html (and no gallery folder inside it). Try again.') 'Yellow'
     }
 }
 function Find-AppDir([string]$root) {
@@ -178,6 +210,15 @@ function Get-OnlinePackage([string]$base, [string]$root, [string]$appDir) {
     $t = Join-Path ([IO.Path]::GetTempPath()) ('gallery-update-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     Get-Url ($base + 'update.json?' + [DateTime]::UtcNow.Ticks) (Join-Path $t 'update.json')
     $m = Read-Json (Join-Path $t 'update.json')
+    if ($m.zip) {                                    # the release has one small update zip: get it and use that
+        if ((Ver $m.version) -le (Ver (Get-Installed $root).version) -and -not $Force) { return @{ dir = $t; manifest = $m; base = $null; upToDate = $true } }
+        Say ('Downloading version ' + $m.version + '...') 'Cyan'
+        $z = Join-Path $t ([string]$m.zip)
+        Get-Url ($base + [string]$m.zip) $z
+        if ($m.zipSha256 -and (Hash $z) -ne ([string]$m.zipSha256).ToLower()) { throw 'The downloaded update is damaged. Nothing was changed. Try again later.' }
+        $d = Open-Zip $z
+        return @{ dir = $d; manifest = (Read-Json (Join-Path $d 'update.json')); base = $null }
+    }
     return @{ dir = $t; manifest = $m; base = $base }
 }
 function Fetch-Needed($pkg, [object[]]$need) {
@@ -282,6 +323,7 @@ try {
     Say ''
     $root = Pick-Root
     $script:GalleryRoot = $root
+    Remember-Root $root
     New-Item -ItemType Directory -Path (JP $root 'tools\update') -Force | Out-Null
     $script:Log = JP $root 'tools\update\update-log.txt'
     $appDir = Find-AppDir $root
@@ -317,6 +359,7 @@ try {
     if (-not $pkg) { Say 'No update was found. If someone sent you an update file (gallery-update-....zip), put it in Downloads or on the gallery drive and run this again.' 'Yellow'; return 0 }
 
     $m = $pkg.manifest
+    if ($pkg.upToDate) { Say ('Already up to date (version ' + $cur.version + ').') 'Green'; return 0 }
     if ($m.format -gt 1) { throw 'This update needs a newer updater. Ask for the full update zip.' }
     if ((Ver $m.version) -lt (Ver $cur.version) -and -not $Force) { Say ('The gallery already has version ' + $cur.version + ', which is newer than this update (' + $m.version + '). Nothing to do.') 'Green'; return 0 }
     $need = Plan $m $root $appDir

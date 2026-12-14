@@ -4,15 +4,19 @@ FAMILY GALLERY UPDATE (version {VERSION})
 This update changes only the gallery's viewer. Your photos, videos and
 favorites are not touched. It takes about a minute and needs no internet.
 
-1. Plug in the gallery USB drive.
+1. Plug in the gallery USB drive (if the gallery is on one).
 2. Close the Family Gallery window if it is open.
 3. Right-click the file "gallery-update-{VERSION}.zip" and choose
    "Extract All...", then click "Extract".
 4. In the folder that opens, double-click "Install update.bat".
    If Windows says "Windows protected your PC", click "More info",
    then "Run anyway". (This appears because the file came from the internet.)
-5. A window finds the gallery drive and asks "Install it now?".
-   Press Enter. When it says "Done!", press Enter again to open the gallery.
+5. A window opens. If you unzipped the update next to the gallery, it finds
+   it and asks "Update the gallery in ...?". Otherwise it asks you to choose
+   the gallery folder (the one with START HERE.html, or the one that holds
+   "Gallery Files"). It remembers your choice for next time.
+   Press Enter to install. When it says "Done!", press Enter again to open
+   the gallery.
 
 That's it. You can delete the zip file and the extracted folder afterwards.
 

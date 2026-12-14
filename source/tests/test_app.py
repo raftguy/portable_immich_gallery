@@ -6,7 +6,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 src = (HERE / "run_tests.py").read_text()
 exec(src[:src.index("\nfor mode in")])          # fixtures + helpers (make_state, make_gallery, tree_hash, check...)
-APP = HERE.parent.parent / "app"   # repo/app
+APP = HERE.parent / "app"
 fails = []
 
 

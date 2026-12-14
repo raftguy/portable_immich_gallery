@@ -3,17 +3,33 @@ config.json
 albums.csv
 _work/
 manifest.json
-gallery/data.js
-gallery/favorites.js
-gallery/people.js
-gallery/site-config.js
-library/
+SHA256SUMS
+SHA256.json
+rehash.log
+**/gallery/data.js
+**/gallery/favorites.js
+**/gallery/people.js
+**/gallery/site-config.js
+**/gallery/thumbs/
+**/gallery/preview/
+**/gallery/people/
+**/gallery/playback/
+**/gallery/backups/
+Gallery Files/library/*
+!Gallery Files/library/README.txt
+Gallery Files/tools/gallery-app/*
+!Gallery Files/tools/gallery-app/README.txt
+Gallery Files/tools/ffmpeg/*
+!Gallery Files/tools/ffmpeg/README.txt
+Gallery Files/tools/VideoLAN/*
+!Gallery Files/tools/VideoLAN/README.txt
+Gallery Files/tools/python/
+Gallery Files/tools/update/backup/
+Gallery Files/tools/update/installed.json
+Gallery Files/tools/update/update-log.txt
 *.part
 # builds
 build/
 dist/
-updater/dist/
-# private build inputs
-private/
-updater/private-payload.json
 __pycache__/
+source/tests/_run/

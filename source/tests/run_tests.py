@@ -2,7 +2,7 @@ import hashlib, json, os, shutil, subprocess, sys, time, socket
 from pathlib import Path
 
 T = Path(__file__).resolve().parent / "_run"; T.mkdir(exist_ok=True)
-SCRIPT = str(Path(__file__).resolve().parent.parent / "immich_refresh.py")
+SCRIPT = str(Path(__file__).resolve().parents[2] / "Gallery Files" / "tools" / "immich" / "immich_refresh.py")
 fails = []
 
 

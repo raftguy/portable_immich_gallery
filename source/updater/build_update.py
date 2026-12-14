@@ -24,7 +24,7 @@ import argparse, hashlib, json, os, re, shutil, sys, zipfile, datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SRC = HERE / "src"
+SRC = HERE / "src" if (HERE / "src").is_dir() else HERE.parents[1] / "Gallery Files"   # the updater's own files
 DIST = HERE / "dist"
 
 # Same rules as Test-SafeTarget in update.ps1: the only places an update may write.
@@ -62,7 +62,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--payload", default=str(HERE / "payload.json"))
     ap.add_argument("--version")
-    ap.add_argument("--release", action="store_true", help="also write dist/release/ (flat files for a GitHub release)")
+    ap.add_argument("--release", action="store_true", help="also write dist/release/ (the files for a GitHub release)")
+    ap.add_argument("--full-app", help="with --release: a ready Electron app folder; adds Gallery-Files-<version>.zip, the whole "
+                                       "Gallery Files folder (no photos) to copy onto a new or existing drive")
     ap.add_argument("--public", action="store_true", help="ignore private-payload.json")
     ap.add_argument("--dist", help="output folder (default: dist next to this script)")
     ap.add_argument("--private", help="private payload file (default: private-payload.json next to the payload)")
@@ -129,13 +131,26 @@ def main():
     for h, b in blobs.items():
         (online / "files" / h).write_bytes(b)
     (online / "update.json").write_text(mjson, encoding="utf-8")
-    if a.release:   # GitHub release assets cannot sit in folders, so the files go flat next to update.json
+    if a.release:   # release assets: update.json + the small update zip (+ the full Gallery Files zip)
         rel = DIST / "release"
         shutil.rmtree(rel, ignore_errors=True); rel.mkdir(parents=True)
-        for h, b in blobs.items():
-            (rel / h).write_bytes(b)
-        (rel / "update.json").write_text(json.dumps(dict(manifest, fileUrlPrefix=""), indent=2), encoding="utf-8")
         shutil.copy2(zpath, rel / zpath.name)
+        zsha = hashlib.sha256(zpath.read_bytes()).hexdigest()
+        (rel / "update.json").write_text(json.dumps(dict(manifest, zip=zpath.name, zipSha256=zsha), indent=2), encoding="utf-8")
+        if a.full_app:
+            full = rel / f"Gallery-Files-{version}.zip"
+            app_dir = Path(a.full_app).resolve()
+            with zipfile.ZipFile(full, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+                for f in sorted(SRC.rglob("*")):
+                    rel_name = f.relative_to(SRC).as_posix()
+                    if f.is_file() and not (rel_name == "tools/gallery-app/README.txt"):
+                        z.writestr("Gallery Files/" + rel_name, data_of(f))
+                for f in sorted(app_dir.rglob("*")):
+                    if f.is_file():
+                        z.write(f, "Gallery Files/tools/gallery-app/" + f.relative_to(app_dir).as_posix())
+                z.writestr("Gallery Files/tools/update/installed.json",
+                           json.dumps({"version": version, "date": manifest["date"], "from": "full download"}, indent=2))
+            print(f"  {full}  ({full.stat().st_size:,} bytes)")
         print(f"  {rel}{os.sep}  (attach every file in it to the GitHub release)")
     print(f"\nVersion {version}: {len(files)} files")
     print(f"  {zpath}  ({zpath.stat().st_size:,} bytes)")
