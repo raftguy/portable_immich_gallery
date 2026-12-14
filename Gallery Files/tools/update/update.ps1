@@ -188,15 +188,15 @@ function Find-Zips([string]$root) {
     $z = foreach ($p in $places) { if (Test-Path -LiteralPath $p) { Get-ChildItem -LiteralPath $p -Filter 'gallery-update-*.zip' -File -ErrorAction SilentlyContinue } }
     return @($z | Sort-Object { Ver ($_.BaseName -replace '^gallery-update-', '') } -Descending)
 }
-function Get-Url([string]$url, [string]$dest) {
+function Get-Url([string]$url, [string]$dest, [int]$tries = 5) {
     $d = Split-Path -Parent $dest; if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
-    for ($i = 1; $i -le 5; $i++) {
+    for ($i = 1; $i -le $tries; $i++) {
         try {
             if (Get-Command Start-BitsTransfer -ErrorAction SilentlyContinue) {   # BITS resumes on a flaky connection
                 try { Start-BitsTransfer -Source $url -Destination $dest -ErrorAction Stop; return } catch {}
             }
             Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing -TimeoutSec 120; return
-        } catch { if ($i -eq 5) { throw "Download failed: $url ($($_.Exception.Message))" }; Say "  connection problem, trying again ($i of 4)..." 'Yellow'; Start-Sleep -Seconds (3 * $i) }
+        } catch { if ($i -ge $tries) { throw "Download failed: $url ($($_.Exception.Message))" }; Say "  connection problem, trying again ($i of 4)..." 'Yellow'; Start-Sleep -Seconds (3 * $i) }
     }
 }
 function Get-OnlineBase([string]$root) {
@@ -207,9 +207,9 @@ function Get-OnlineBase([string]$root) {
     $u = $u.Trim(); if (-not $u.EndsWith('/')) { $u += '/' }; return $u
 }
 # Downloads update.json, then only the files whose contents differ from what is on the drive.
-function Get-OnlinePackage([string]$base, [string]$root, [string]$appDir) {
+function Get-OnlinePackage([string]$base, [string]$root, [string]$appDir, [int]$tries = 5) {
     $t = Join-Path ([IO.Path]::GetTempPath()) ('gallery-update-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-    Get-Url ($base + 'update.json?' + [DateTime]::UtcNow.Ticks) (Join-Path $t 'update.json')
+    Get-Url ($base + 'update.json?' + [DateTime]::UtcNow.Ticks) (Join-Path $t 'update.json') $tries
     $m = Read-Json (Join-Path $t 'update.json')
     if ($m.zip) {                                    # the release has one small update zip: get it and use that
         if ((Ver $m.version) -le (Ver (Get-Installed $root).version) -and -not $Force) { return @{ dir = $t; manifest = $m; base = $null; upToDate = $true } }
@@ -409,15 +409,22 @@ try {
     if ($Package) { $d = Find-PackageDir $Package; $pkg = @{ dir = $d; manifest = (Read-Json (Join-Path $d 'update.json')) } }
     elseif ($Zip) { $d = Open-Zip $Zip; $pkg = @{ dir = $d; manifest = (Read-Json (Join-Path $d 'update.json')) } }
     else {
-        foreach ($z in (Find-Zips $root)) {
-            if ((Ver ($z.BaseName -replace '^gallery-update-', '')) -gt (Ver $cur.version) -or $Force) {
-                Say ('Found update file: ' + $z.FullName) 'White'; $d = Open-Zip $z.FullName; $pkg = @{ dir = $d; manifest = (Read-Json (Join-Path $d 'update.json')) }; break }
+        # the newest of: an update zip on the drive / in Downloads, and the online release
+        $zipBest = $null
+        foreach ($z in (Find-Zips $root)) { if ((Ver ($z.BaseName -replace '^gallery-update-', '')) -gt (Ver $cur.version) -or $Force) { $zipBest = $z; break } }
+        $online = $null
+        $base = Get-OnlineBase $root
+        if ($base) {
+            Say 'Checking online for a new version...' 'White'
+            try { $online = Get-OnlinePackage $base $root $appDir $(if ($zipBest) { 1 } else { 5 }) }
+            catch { if (-not $zipBest) { Say ('Could not reach the update site: ' + $_.Exception.Message) 'Yellow'; Say 'No changes were made. Try again later, or ask for an update file.' 'Yellow'; return 1 }
+                    Say 'Could not reach the update site; using the update file instead.' 'DarkGray' }
         }
-        if (-not $pkg) {
-            $base = Get-OnlineBase $root
-            if ($base) { Say 'Checking online for a new version...' 'White'
-                try { $pkg = Get-OnlinePackage $base $root $appDir } catch { Say ('Could not reach the update site: ' + $_.Exception.Message) 'Yellow'; Say 'No changes were made. Try again later, or ask for an update file.' 'Yellow'; return 1 } }
-        }
+        $zipVer = $null; if ($zipBest) { $zipVer = Ver ($zipBest.BaseName -replace '^gallery-update-', '') }
+        if ($online -and -not $online.upToDate -and (-not $zipBest -or (Ver $online.manifest.version) -ge $zipVer)) { $pkg = $online }
+        elseif ($zipBest -and (-not $online -or $online.upToDate -or $zipVer -gt (Ver $online.manifest.version))) {
+            Say ('Found update file: ' + $zipBest.FullName) 'White'; $d = Open-Zip $zipBest.FullName; $pkg = @{ dir = $d; manifest = (Read-Json (Join-Path $d 'update.json')) } }
+        elseif ($online) { $pkg = $online }
     }
     if (-not $pkg) { Say 'No update was found. If someone sent you an update file (gallery-update-....zip), put it in Downloads or on the gallery drive and run this again.' 'Yellow'; return 0 }
 
