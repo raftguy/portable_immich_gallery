@@ -20,16 +20,23 @@ Copy your [Immich](https://immich.app) albums onto a USB drive and browse them o
 
 ## A gallery drive
 
+The gallery can sit at the top of the drive or in a subfolder. A tidy layout keeps everything in one folder and puts shortcuts at the top:
+
 ```
-START HERE.html          the gallery (open it, or use Start Gallery.bat)
-Start Gallery.bat        opens the app if present, else a local server, else the plain page
-Update Gallery.bat       checks for updates
-gallery/                 data.js (photo list), favorites.js, people.js, thumbs/, preview/,
-                         video-player.js/.css, site-config.js (gallery name)
-library/                 the original photos and videos, by album
-tools/gallery-app/       the desktop app (optional)
-tools/update/            the updater, its backups and log
+Start Gallery (shortcut)      -> Gallery Files\Start Gallery.bat
+Images Backup (shortcut)      -> Gallery Files\library
+Gallery Files\
+  START HERE.html             the gallery (open it, or use Start Gallery.bat)
+  Start Gallery.bat           opens the app if present, else a local server, else the plain page
+  Update Gallery.bat          checks for updates
+  gallery\                    data.js (photo list), favorites.js, people.js, thumbs\, preview\,
+                              video-player.js/.css, site-config.js (gallery name)
+  library\                    the original photos and videos, by album
+  tools\gallery-app\          the desktop app (optional)
+  tools\update\               the updater, its backups and log
 ```
+
+Make the shortcuts relative so they work whatever drive letter the USB gets: set the target to `%windir%\explorer.exe "Gallery Files\Start Gallery.bat"` and leave **Start in** empty. The updater finds the gallery folder by itself, at the top of any drive or one folder down. It never touches anything outside that folder, or anything in `library\` or `tools\` other than `tools\update\` and the app's `app.asar`.
 
 ## Making a gallery
 
