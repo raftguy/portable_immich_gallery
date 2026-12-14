@@ -9,7 +9,22 @@ LOG = open(log_f, "a", buffering=1)
 
 
 def content(aid):
-    return ST["content"][aid].encode()
+    return ST["content"][aid].encode("latin1")
+
+
+def jpeg(w, h, tag=b""):
+    import struct
+    sof = b"\xff\xc0" + struct.pack(">HBHHB", 17, 8, h, w, 3) + b"\x01\x22\x00\x02\x11\x01\x03\x11\x01"
+    return b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00" + sof + tag + b"\xff\xd9"
+
+
+def webp(w, h, tag=b""):
+    import struct
+    body = b"VP8X" + struct.pack("<I", 10) + b"\x00\x00\x00\x00" + (w - 1).to_bytes(3, "little") + (h - 1).to_bytes(3, "little") + tag
+    return b"RIFF" + struct.pack("<I", len(body) + 4) + b"WEBP" + body
+
+
+WEB_MIME = ("image/jpeg", "image/png", "image/gif", "image/webp", "image/avif", "image/bmp")
 
 
 def asset_dto(aid):
@@ -88,10 +103,23 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, c, "application/octet-stream")
         m = re.fullmatch(r"/assets/([\w-]+)/thumbnail", p)
         if m:
-            if m.group(1) in ST.get("no_thumb", []):
-                return self.send(404, {"message": "no thumbnail"})
-            return self.send(200, b"\xff\xd8\xff" + f"THUMB-{q.get('size')}-{m.group(1)}".encode(),
-                             "image/webp" if q.get("size") == "thumbnail" else "image/jpeg")
+            aid, size = m.group(1), q.get("size", "thumbnail")
+            if aid in ST.get("no_thumb", []):
+                return self.send(404, {"message": "Asset media not found"})
+            tag = f"THUMB-{size}-{aid}".encode()
+            if mode == "v3":          # Immich 3.4: real image bytes; fullsize redirects like the real server
+                mime = ST["assets"].get(aid, {}).get("originalMimeType", "image/jpeg")
+                if size == "fullsize":
+                    if mime in WEB_MIME:
+                        self.send_response(302); self.send_header("Location", f"/api/assets/{aid}/original"); self.send_header("Content-Length", "0"); self.end_headers(); return
+                    if aid not in ST.get("fullsize", []):
+                        self.send_response(302); self.send_header("Location", f"/api/assets/{aid}/thumbnail?size=preview"); self.send_header("Content-Length", "0"); self.end_headers(); return
+                    return self.send(200, jpeg(6000, 4000, tag), "image/jpeg")
+                if size == "preview":
+                    return self.send(200, jpeg(1440, 960, tag), "image/jpeg")
+                return self.send(200, webp(375, 250, tag), "image/webp")
+            return self.send(200, webp(375, 250, tag) if size == "thumbnail" else jpeg(1440, 960, tag),
+                             "image/webp" if size == "thumbnail" else "image/jpeg")
         if p == "/faces":
             if mode == "v1":
                 return self.send(403, {"message": "Missing permission: face.read"})
@@ -106,7 +134,7 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"people": ppl, "total": len(ppl), "hidden": 0, "hasNextPage": False})
         m = re.fullmatch(r"/people/([\w-]+)/thumbnail", p)
         if m:
-            return self.send(200, f"FACEPIC-{m.group(1)}".encode(), "image/jpeg")
+            return self.send(200, jpeg(250, 250, f"FACEPIC-{m.group(1)}".encode()), "image/jpeg")
         if p == "/albums":
             return self.send(200, [{"id": k, "albumName": v["albumName"], "description": v.get("description", ""),
                                     "assetCount": len(v["assets"])} for k, v in ST["albums"].items()

@@ -12,7 +12,7 @@ const {Readable} = require('stream'), {pipeline} = require('stream/promises');
 const VERSION = '1.1';
 const OPTIONS = {   // key: [group, default]
   info: ['info', true], people: ['info', true], pictures: ['info', true], albums: ['info', true], tags: ['info', true],
-  new: ['media', false], missing: ['media', false], thumbs: ['info', true], verify: ['media', false],
+  new: ['media', false], missing: ['media', false], full: ['media', true], thumbs: ['info', true], verify: ['media', false],
 };
 const WIN_BAD = /[<>:"/\\|?*\x00-\x1f]/g;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -21,13 +21,53 @@ const exists = p => { try { fs.accessSync(p); return true; } catch (e) { return 
 const readJSON = (p, d) => { try { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, '')); } catch (e) { return d; } };
 function writeAtomic(p, data) { fs.mkdirSync(path.dirname(p), {recursive: true}); fs.writeFileSync(p + '.tmp', data); fs.renameSync(p + '.tmp', p); }
 function sha1b64(p) { return new Promise((res, rej) => { const h = crypto.createHash('sha1'); fs.createReadStream(p).on('data', d => h.update(d)).on('error', rej).on('end', () => res(h.digest('base64'))); }); }
-function validImg(p) {        // a real JPEG / PNG / WebP / AVIF file (not empty, not a TIFF or an error page saved as .jpg)
-  try {
-    const fd = fs.openSync(p, 'r'), b = Buffer.alloc(12), n = fs.readSync(fd, b, 0, 12, 0); fs.closeSync(fd);
-    if (n < 4) return false;
-    return (b[0] === 0xff && b[1] === 0xd8) || b.toString('hex', 0, 4) === '89504e47' ||
-      (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') || b.toString('latin1', 4, 8) === 'ftyp';
-  } catch (e) { return false; }
+/* ---- image inspection by content (magic bytes + header), never by file extension ---- */
+const fsp = fs.promises;
+async function existsA(p) { try { await fsp.access(p); return true; } catch (e) { return false; } }
+async function readSlices(p, n) {          // first n bytes, last 64 bytes, size
+  let fh; try { fh = await fsp.open(p, 'r'); const st = await fh.stat(); const head = Buffer.alloc(Math.min(n, st.size)); await fh.read(head, 0, head.length, 0);
+    const tl = Math.min(64, st.size), tail = Buffer.alloc(tl); await fh.read(tail, 0, tl, st.size - tl); return {head, tail, size: st.size}; }
+  catch (e) { return null; } finally { if (fh) await fh.close().catch(() => {}); }
+}
+/* Formats a browser (Chromium) can draw. Returns {type, w, h} or null. */
+function imgHeader(b) {
+  if (!b || b.length < 12) return null;
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) {                       // JPEG: walk markers to the frame header
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const m = b[i + 1]; if (m === 0xff) { i++; continue; }
+      if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }
+      const len = b.readUInt16BE(i + 2);
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return {type: 'jpeg', h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7)};
+      i += 2 + len;
+    }
+    return {type: 'jpeg', w: 0, h: 0};
+  }
+  if (b.toString('hex', 0, 8) === '89504e470d0a1a0a') return {type: 'png', w: b.readUInt32BE(16), h: b.readUInt32BE(20)};
+  if (b.toString('latin1', 0, 4) === 'GIF8') return {type: 'gif', w: b.readUInt16LE(6), h: b.readUInt16LE(8)};
+  if (b.toString('latin1', 0, 2) === 'BM' && b.length >= 26) return {type: 'bmp', w: Math.abs(b.readInt32LE(18)), h: Math.abs(b.readInt32LE(22))};
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') {
+    if (b.length < 30) return {type: 'webp', w: 0, h: 0};
+    const c = b.toString('latin1', 12, 16);
+    if (c === 'VP8X') return {type: 'webp', w: 1 + b.readUIntLE(24, 3), h: 1 + b.readUIntLE(27, 3)};
+    if (c === 'VP8 ') return {type: 'webp', w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff};
+    if (c === 'VP8L') { const v = b.readUInt32LE(21); return {type: 'webp', w: 1 + (v & 0x3fff), h: 1 + ((v >> 14) & 0x3fff)}; }
+    return {type: 'webp', w: 0, h: 0};
+  }
+  const brand = b.toString('latin1', 4, 12);                                        // AVIF (HEIC is NOT drawable by Chromium)
+  if (brand === 'ftypavif' || brand === 'ftypavis') return {type: 'avif', w: 0, h: 0};
+  return null;
+}
+/* Is the file a complete image a browser can draw? {ok, w, h, why} */
+async function inspectImg(p) {
+  const r = await readSlices(p, 65536);
+  if (!r) return {ok: false, why: 'missing'};
+  if (!r.size) return {ok: false, why: 'broken'};
+  const h = imgHeader(r.head);
+  if (!h) return {ok: false, why: 'broken'};                                       // e.g. TIFF/HEIC/RAW bytes or an error page
+  if (h.type === 'jpeg' && !r.tail.includes(Buffer.from([0xff, 0xd9]))) return {ok: false, why: 'broken', w: h.w, h: h.h};   // cut off
+  return {ok: true, w: h.w, h: h.h, type: h.type};
 }
 const extOf = a => (String(a.path || a.file || '').match(/\.([a-z0-9]+)$/i) || [, '?'])[1].toUpperCase();
 const safeName = s => (String(s).replace(WIN_BAD, '_').trim().replace(/[. ]+$/, '')) || '_';
@@ -180,11 +220,19 @@ function readManifest(root) {
   return null;
 }
 
-function writeDataJs(mf, root) {
-  const find = (folder, id) => { for (const e of ['.webp', '.jpg']) if (exists(path.join(root, 'gallery', folder, id + e))) return `gallery/${folder}/${id}${e}`; return null; };
+async function writeDataJs(mf, root, known) {
+  // known: Map "id|folder" -> relative path or null, from this run's checks (saves re-reading thousands of files)
   const copy = JSON.parse(JSON.stringify(mf));
-  const ok = rel => rel && exists(path.join(root, rel)) && validImg(path.join(root, rel));
-  for (const a of copy.assets) for (const [k, f] of [['thumbnail', 'thumbs'], ['preview', 'preview']]) { const v = ok(a[k]) ? a[k] : find(f, a.id); if (v && ok(v)) a[k] = v; else delete a[k]; }
+  const ok = async rel => !!rel && (await inspectImg(path.join(root, rel))).ok;
+  const find = async (folder, id) => { for (const e of ['.webp', '.jpg']) { const r = `gallery/${folder}/${id}${e}`; if (await ok(r)) return r; } return null; };
+  await pool(copy.assets, 16, async a => {
+    for (const [k, f] of [['thumbnail', 'thumbs'], ['preview', 'preview']]) {
+      const kk = a.id + '|' + f;
+      const v = known && known.has(kk) ? known.get(kk) : (await ok(a[k]) ? a[k] : await find(f, a.id));
+      if (v) a[k] = v; else delete a[k];
+    }
+    if (a.full && !(known && known.has(a.id + '|full') ? known.get(a.id + '|full') : await ok(a.full))) delete a.full;
+  });
   const body = JSON.stringify(copy).replace(/[\u007f-￿]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
   writeAtomic(path.join(root, 'gallery', 'data.js'), `/* generated ${new Date().toISOString()} by the app's Refresh from Immich - do not edit */\nwindow.MANIFEST = ${body};\n`);
 }
@@ -376,11 +424,12 @@ async function runRefresh(job, root, cfg) {
       downloads.push(a);
     }
   }
-  if (sel.missing) for (const a of assets) if (a.path && !gone.has(a.id) && !exists(path.join(root, a.path))) downloads.push(a);
+  if (sel.missing) await pool(assets.filter(a => a.path && !gone.has(a.id)), 16, async a => { if (!(await existsA(path.join(root, a.path)))) downloads.push(a); },
+    (d, n) => prog('Looking for missing originals', d, n));
 
   const verifyBad = [];
   if (sel.verify) {
-    const have = assets.filter(a => a.path && exists(path.join(root, a.path)));
+    const have = []; await pool(assets.filter(a => a.path), 16, async a => { if (await existsA(path.join(root, a.path))) have.push(a); });
     await pool(have, 3, async a => {
       check();
       const want = (details.get(a.id) || {}).checksum || a.immich_sha1_b64; if (!want) return;
@@ -391,16 +440,45 @@ async function runRefresh(job, root, cfg) {
 
   const newCount = downloads.filter(a => a._new).length, missCount = downloads.length - newCount;
   const dlOk = [], dlFail = [];
-  if (downloads.length) {
+
+  /* Full-size viewing copies: for photos whose ORIGINAL a browser can't draw (decided by reading the file's
+     bytes, not its extension), Immich can serve a full-size JPEG (size=fullsize). */
+  const fullPlan = [], fullStat = {have: 0, notNeeded: 0, unknown: 0};
+  if (sel.full) {
+    const pending = new Set(downloads.map(a => a.id));
+    await pool(assets.concat(downloads.filter(a => a._new)), 16, async a => {
+      check();
+      if (a.type === 'VIDEO') return;
+      const d = details.get(a.id) || {};
+      let drawable;
+      const orig = a.path && (await inspectImg(path.join(root, a.path)));
+      if (orig && orig.why !== 'missing') drawable = orig.ok;
+      else if (d.originalMimeType || pending.has(a.id)) drawable = /^image\/(jpeg|png|gif|webp|avif|bmp)$/i.test(d.originalMimeType || '');   // original not on the drive yet
+      else { fullStat.unknown++; return; }
+      if (drawable) { fullStat.notNeeded++; return; }
+      const cur = a.full && (await inspectImg(path.join(root, a.full)));
+      if (cur && cur.ok && !thumbChanged.has(a.id)) { fullStat.have++; return; }
+      const ex = d.exifInfo || a.exifInfo || {};
+      fullPlan.push({a, est: Math.round(((+ex.exifImageWidth || 4000) * (+ex.exifImageHeight || 3000)) / 3.5), old: cur && cur.ok ? a.full : null});
+    }, (dn, n) => prog('Checking which photos need full-size copies', dn, n));
+  }
+  const fullBytes = fullPlan.reduce((x, f) => x + f.est, 0);
+  if (downloads.length || fullPlan.length) {
     const total = downloads.reduce((s, a) => s + (+((details.get(a.id) || {}).exifInfo || {}).fileSizeInByte || +a.size || 0), 0);
     let free = null; try { const st = fs.statfsSync(root); free = st.bavail * st.bsize; } catch (e) {}
-    log(`To download: ${newCount} new + ${missCount} missing = ${downloads.length} file(s), about ${human(total)}` + (free != null ? `; free space ${human(free)}` : ''));
+    if (downloads.length) log(`Originals to download: ${newCount} new + ${missCount} missing = ${downloads.length} file(s), about ${human(total)}`);
+    if (fullPlan.length) log(`Full-size copies to download: ${fullPlan.length}, roughly ${human(fullBytes)}`);
+    if (free != null) log(`Free space on the drive: ${human(free)}`);
     if (dry) { downloads.slice(0, 20).forEach(a => log(`  would download ${a.path}`)); downloads = []; }
     else {
-      job.confirm = {count: downloads.length, newCount, missCount, bytes: total, bytesText: human(total), free, freeText: free != null ? human(free) : '', tooBig: free != null && total > free};
+      const parts = [];
+      if (downloads.length) parts.push(`${downloads.length} original(s) (${newCount} new, ${missCount} missing), about ${human(total)}`);
+      if (fullPlan.length) parts.push(`${fullPlan.length} full-size cop${fullPlan.length === 1 ? 'y' : 'ies'} for photos a browser can't show, roughly ${human(fullBytes)}`);
+      job.confirm = {count: downloads.length + fullPlan.length, newCount, missCount, bytes: total + fullBytes, bytesText: human(total + fullBytes),
+        free, freeText: free != null ? human(free) : '', tooBig: free != null && total + fullBytes > free, text: 'Download ' + parts.join(' and ') + '?'};
       job.state = 'confirm';
       while (job.state === 'confirm') { await sleep(200); check(); }
-      if (!job.confirmed) { log('Downloads skipped.'); downloads = []; }
+      if (!job.confirmed) { log('Downloads skipped.'); downloads = []; fullPlan.length = 0; fullStat.skipped = true; }
       job.confirm = null;
     }
   }
@@ -463,16 +541,20 @@ async function runRefresh(job, root, cfg) {
     if (sel.pictures) {
       const pdir = path.join(root, 'gallery', 'people'), stampsF = path.join(pdir, '.stamps.json'), stamps = readJSON(stampsF, {});
       const withId = mf.people.filter(p => p.id), stampOf = p => (peopleById.get(p.id) || {}).updatedAt || '';
-      const isNew = p => !exists(path.join(pdir, p.id + '.jpg'));
+      const okPic = new Set();          // judged by content: a missing or broken picture counts as missing
+      await pool(withId, 16, async p => { if ((await inspectImg(path.join(pdir, p.id + '.jpg'))).ok) okPic.add(p.id); });
+      const isNew = p => !okPic.has(p.id);
       const plan = withId.filter(p => isNew(p) || !stampOf(p) || stamps[p.id] !== stampOf(p));
-      picPlan = {missing: plan.filter(isNew).length, changed: plan.filter(p => !isNew(p)).length};
+      picPlan = {missing: plan.filter(isNew).length, changed: plan.filter(p => !isNew(p)).length, total: withId.length, noId: mf.people.length - withId.length};
       const todo = dry ? [] : withId;
       await pool(todo, W, async p => {
         check();
         const dest = path.join(pdir, p.id + '.jpg'), stamp = stampOf(p);
         if (plan.includes(p)) {
           const part = dest + '.part';
-          try { if (exists(part)) fs.unlinkSync(part); await api.download(`/people/${p.id}/thumbnail`, part, null, 2); fs.renameSync(part, dest); stamps[p.id] = stamp; picNew++; }   // a derived picture, safe to refresh
+          try { if (exists(part)) fs.unlinkSync(part); await api.download(`/people/${p.id}/thumbnail`, part, null, 2);
+            if (!(await inspectImg(part)).ok) { fs.unlinkSync(part); throw new Error('not an image'); }
+            fs.renameSync(part, dest); stamps[p.id] = stamp; picNew++; }   // a derived picture, safe to refresh
           catch (e) { picFail++; }
         }
         if (exists(dest)) p.thumbnail = `gallery/people/${p.id}.jpg`;
@@ -484,69 +566,117 @@ async function runRefresh(job, root, cfg) {
   }
 
   // thumbnails / previews
-  // (thumbnails and previews are made by Immich, so refreshing a changed one is safe; originals are never touched here)
+  // Made by Immich, so replacing a missing, broken, low-resolution or changed one is safe. Originals are never touched here.
+  // Each file is judged by its content: missing, not a complete browser-drawable image, or too small for its job.
   let thNew = 0, thFail = 0;
   const KINDS = [['thumbnail', 'thumbs'], ['preview', 'preview']], okSet = new Set(dlOk);
-  const onDisk = (a, folder) => ['.jpg', '.webp'].find(e => exists(path.join(root, 'gallery', folder, a.id + e)));
-  const have = (a, folder) => { const e = onDisk(a, folder); return e && validImg(path.join(root, 'gallery', folder, a.id + e)) ? e : null; };
-  let thMissing = 0, thChanged = 0, thBroken = 0; const missTypes = {};
-  for (const a of assets) for (const [, folder] of KINDS) {
-    if (!have(a, folder)) { thMissing++; if (onDisk(a, folder)) thBroken++; const t = extOf(a); missTypes[t] = (missTypes[t] || 0) + 1; }
-    else if (thumbChanged.has(a.id)) thChanged++;
-  }
-  const typesText = o => Object.entries(o).sort((x, y) => y[1] - x[1]).map(([t, n]) => `${n} ${t}`).join(', ');
-  const noImmich = {}, noImmichIds = new Set();      // items Immich had no thumbnail/preview for
-  const thForNew = dry ? newCount * 2 : 0;      // new items bring their own thumbnail + preview
-  if ((sel.thumbs || dlOk.length) && !dry) {
-    const need = [];
-    for (const a of assets) {
-      if (!sel.thumbs && !okSet.has(a)) continue;
-      for (const [kind, folder] of KINDS) {
-        const ext = have(a, folder);
-        if (!ext) need.push([a, kind, folder, onDisk(a, folder) || null]);     // missing, or broken (replaced)
-        else if (sel.thumbs && thumbChanged.has(a.id)) need.push([a, kind, folder, ext]);
+  const thumbKnown = new Map();         // "id|folder" -> good relative path or null (reused when writing data.js)
+  const why = {missing: 0, broken: 0, lowres: 0, changed: 0}, good = {thumbnail: 0, preview: 0}, needTypes = {};
+  const need = [];
+  const longOf = a => { const d = details.get(a.id) || {}, ex = d.exifInfo || a.exifInfo || {}; return Math.max(+ex.exifImageWidth || +d.width || 0, +ex.exifImageHeight || +d.height || 0); };
+  await pool(assets, 16, async a => {
+    check();
+    for (const [kind, folder] of KINDS) {
+      let found = null, info = {ok: false, why: 'missing'};
+      for (const e of ['.webp', '.jpg']) {
+        const r = await inspectImg(path.join(root, 'gallery', folder, a.id + e));
+        if (r.why !== 'missing') { found = e; info = r; if (r.ok) break; }
       }
+      let reason = info.ok ? null : info.why;
+      if (info.ok && info.w && info.h) {                    // too small for its job? (e.g. a 250px thumbnail saved as the preview)
+        const lng = Math.max(info.w, info.h), orig = longOf(a);
+        const want = kind === 'preview' ? Math.min(1000, orig ? orig * 0.9 : 1000) : Math.min(150, orig ? orig * 0.9 : 150);
+        if (lng < want) reason = 'lowres';
+      }
+      if (!reason && thumbChanged.has(a.id)) reason = 'changed';
+      thumbKnown.set(a.id + '|' + folder, info.ok ? `gallery/${folder}/${a.id}${found}` : null);
+      if (!reason) { good[kind]++; continue; }
+      why[reason]++; const t = extOf(a); needTypes[t] = (needTypes[t] || 0) + 1;
+      if (sel.thumbs || okSet.has(a)) need.push([a, kind, folder, found]);
     }
+  }, (d, n) => prog('Checking thumbnails and previews', d, n));
+  const thNeed = need.length;
+  const typesText = o => Object.entries(o).sort((x, y) => y[1] - x[1]).map(([t, n]) => `${n} ${t}`).join(', ');
+  const noImmich = {}, noImmichIds = new Set();      // items Immich had no usable thumbnail/preview for
+  const thForNew = dry ? newCount * 2 : 0;           // new items bring their own thumbnail + preview
+  if (need.length && !dry) {
     const refreshed = new Set();
     await pool(need, W, async ([a, kind, folder, oldExt]) => {
       check();
       const d = path.join(root, 'gallery', folder), part = path.join(d, a.id + '.part');
       try {
-        if (exists(part)) fs.unlinkSync(part);
+        await fsp.rm(part, {force: true});
         const {ctype} = await api.download(`/assets/${a.id}/thumbnail`, part, {size: kind}, 2);
-        const ext = ctype.includes('webp') ? '.webp' : '.jpg', fin = path.join(d, a.id + ext);
-        if (oldExt) { fs.renameSync(part, fin); if (oldExt !== ext) fs.rmSync(path.join(d, a.id + oldExt), {force: true}); refreshed.add(a.id); }
-        else if (!exists(fin)) fs.renameSync(part, fin); else fs.unlinkSync(part);
+        const got = await inspectImg(part);
+        if (!got.ok) { const e = new Error('Immich returned something that is not a drawable image'); e.code = 'BADIMG'; throw e; }
+        const ext = got.type === 'webp' || ctype.includes('webp') ? '.webp' : '.jpg', fin = path.join(d, a.id + ext);
+        await fsp.rename(part, fin);                                     // replaces only Immich-made thumbnail files
+        if (oldExt && oldExt !== ext) await fsp.rm(path.join(d, a.id + oldExt), {force: true});
+        refreshed.add(a.id); thumbKnown.set(a.id + '|' + folder, `gallery/${folder}/${a.id}${ext}`);
         a[kind] = `gallery/${folder}/${a.id}${ext}`; thNew++;
       } catch (e) {
-        thFail++; try { if (exists(part)) fs.unlinkSync(part); } catch (x) {}
-        if (e && (e.code === 404 || e.code === 400 || e.code === 500) && !noImmichIds.has(a.id)) { noImmichIds.add(a.id); const t = extOf(a); noImmich[t] = (noImmich[t] || 0) + 1; }
+        thFail++; await fsp.rm(part, {force: true}).catch(() => {});
+        if (e && (e.code === 404 || e.code === 400 || e.code === 500 || e.code === 'BADIMG') && !noImmichIds.has(a.id)) { noImmichIds.add(a.id); const t = extOf(a); noImmich[t] = (noImmich[t] || 0) + 1; }
       }
-    }, (d, n) => prog('Thumbnails and previews', d, n));
+    }, (d, n) => prog('Fetching thumbnails and previews', d, n));
     for (const id of refreshed) { const a = byId.get(id), d = details.get(id); if (a && d && d.thumbhash) a.thumbhash = d.thumbhash; }
+  }
+
+  // full-size copies
+  let fullNew = 0, fullFail = 0, fullNone = 0;
+  if (fullPlan.length && !dry) {
+    const fdir = path.join(root, 'gallery', 'full'); await fsp.mkdir(fdir, {recursive: true});
+    await pool(fullPlan, 3, async ({a, old}) => {
+      check();
+      const part = path.join(fdir, a.id + '.part');
+      try {
+        await fsp.rm(part, {force: true});
+        const {ctype} = await api.download(`/assets/${a.id}/thumbnail`, part, {size: 'fullsize'}, 3);
+        const got = await inspectImg(part), prevI = a.preview ? await inspectImg(path.join(root, a.preview)) : null;
+        // Immich quietly serves the preview when it has no full-size image; don't keep that as a "full-size" copy
+        if (!got.ok || (prevI && prevI.ok && got.w && prevI.w && Math.max(got.w, got.h) <= Math.max(prevI.w, prevI.h))) { await fsp.rm(part, {force: true}); fullNone++; return; }
+        const ext = got.type === 'webp' || ctype.includes('webp') ? '.webp' : '.jpg', rel = `gallery/full/${a.id}${ext}`;
+        await fsp.rename(part, path.join(root, rel));
+        if (old && old !== rel) await fsp.rm(path.join(root, old), {force: true});
+        a.full = rel; thumbKnown.set(a.id + '|full', rel); fullNew++;
+      } catch (e) { fullFail++; await fsp.rm(part, {force: true}).catch(() => {}); }
+    }, (d, n) => prog('Fetching full-size copies', d, n));
   }
 
   // summary
   const S = dry ? ['Nothing was written. A real run would change:'] : [];
   if (sel.info) S.push(`Descriptions changed: ${cnt.desc}`, `Dates changed: ${cnt.date}`, `Camera or location changed: ${cnt.exif}`, `Favorites changed: ${cnt.fav}`);
   if (sel.people) S.push(`Items with changed people: ${cnt.people}`, `Items with changed face boxes: ${cnt.faces}`, `People in the gallery: ${mf.people.length}`);
-  if (sel.pictures && picPlan) S.push(dry ? `People pictures that would be fetched: ${picPlan.missing + picPlan.changed} (${picPlan.missing} new, ${picPlan.changed} changed in Immich)`
-    : `People pictures fetched: ${picNew} (${picPlan.missing} new, ${picPlan.changed} changed in Immich)` + (picFail ? `, failed: ${picFail}` : ''));
+  if (sel.pictures && picPlan) {
+    const upToDate = picPlan.total - picPlan.missing - picPlan.changed;
+    S.push(dry ? `People pictures: ${picPlan.missing + picPlan.changed} would be fetched (${picPlan.missing} missing, ${picPlan.changed} changed in Immich), ${upToDate} already up to date`
+      : `People pictures: ${picNew} fetched (${picPlan.missing} missing, ${picPlan.changed} changed in Immich), ${upToDate} already up to date` + (picFail ? `, ${picFail} failed` : ''));
+    if (picPlan.noId) S.push(`People without an Immich match (no picture possible): ${picPlan.noId}`);
+  }
   if (sel.tags) S.push(`Items with changed tags: ${cnt.tags}`);
   if (sel.albums) S.push(`Albums changed: ${cnt.albums}`);
   if (sel.new) S.push(`New items found: ${newCount}` + (dupes.length ? ` (${dupes.length} duplicate(s) skipped)` : ''));
   if (dlOk.length || dlFail.length) S.push(`Downloaded: ${dlOk.length}` + (dlFail.length ? `, failed: ${dlFail.length}` : ''));
-  if (details.size || thMissing) {
-    if (dry) S.push(`Thumbnails and previews that would be fetched: ${sel.thumbs ? thMissing + thChanged + thForNew : thForNew}`
-      + ` (${thMissing} missing${thBroken ? ` of which ${thBroken} broken` : ''}, ${thChanged} changed in Immich${thForNew ? `, ${thForNew} for new items` : ''})`
-      + (thMissing ? `. Missing by file type: ${typesText(missTypes)}` : '')
-      + (!sel.thumbs && (thMissing || thChanged) ? '. Tick "Missing, broken or changed thumbnails and previews" to fetch them.' : ''));
+  {
+    const bad = why.missing + why.broken + why.lowres + why.changed;
+    const detail = `${why.missing} missing, ${why.broken} broken or not viewable, ${why.lowres} too low-resolution, ${why.changed} changed in Immich`;
+    const fine = `${good.thumbnail.toLocaleString()} thumbnails and ${good.preview.toLocaleString()} previews already fine`;
+    if (dry) S.push(`Thumbnails and previews: ${(sel.thumbs ? bad : 0) + thForNew} would be fetched (${detail}${thForNew ? `; ${thForNew} for new items` : ''}). ${fine}.`
+      + (bad ? ` Needing a fix, by file type: ${typesText(needTypes)}.` : '')
+      + (!sel.thumbs && bad ? ' Tick "Missing, broken or changed thumbnails and previews" to fetch them.' : ''));
     else {
-      if (thNew || thFail) S.push(`Thumbnails and previews fetched: ${thNew}` + (thBroken ? ` (${thBroken} replaced broken files)` : '') + (thFail ? `, failed: ${thFail}` : ''));
-      if (Object.keys(noImmich).length) S.push(`Immich has no thumbnail or preview for ${Object.values(noImmich).reduce((x, y) => x + y, 0)} item(s): ${typesText(noImmich)}. Check Immich's Jobs page (Generate Thumbnails) and run the refresh again.`);
-      const left = sel.thumbs ? 0 : thMissing + thChanged;
-      if (left) S.push(`Thumbnails and previews not fetched: ${thMissing} missing, ${thChanged} changed in Immich (tick "Missing, broken or changed thumbnails and previews" to fetch them)`);
+      S.push(`Thumbnails and previews: ${thNew} fetched of ${thNeed} needed (${detail})` + (thFail ? `, ${thFail} failed` : '') + `. ${fine}.`
+        + (bad ? ` Needing a fix, by file type: ${typesText(needTypes)}.` : ''));
+      if (!sel.thumbs && bad - thNeed > 0) S.push(`Not fetched because the box was unticked: ${bad - thNeed}.`);
     }
+    if (Object.keys(noImmich).length) S.push(`Immich has no usable thumbnail or preview for ${noImmichIds.size} item(s): ${typesText(noImmich)}. In Immich, run Administration > Jobs > Generate Thumbnails (Missing), then refresh again.`);
+  }
+  if (sel.full) {
+    const base = `${fullStat.have} already have one, ${fullStat.notNeeded.toLocaleString()} don't need one (the browser can show the original)`;
+    if (dry) S.push(`Full-size copies for photos a browser can't show: ${fullPlan.length} would be fetched (roughly ${human(fullBytes)}); ${base}.`);
+    else if (fullStat.skipped) S.push('Full-size copies: skipped (you chose not to download).');
+    else S.push(`Full-size copies for photos a browser can't show: ${fullNew} fetched; ${base}` + (fullFail ? `; ${fullFail} failed` : '') + '.');
+    if (fullNone) S.push(`Immich has no full-size image for ${fullNone} photo(s), so they show at preview size. Turn on Administration > Settings > Image Settings > Full-size image in Immich, run Generate Thumbnails (All), then refresh again.`);
   }
   if (dry && newCount) S.push(`Files that would be downloaded: ${newCount} new` + (sel.missing ? ` + ${missCount} missing` : ''));
   else if (dry && sel.missing) S.push(`Missing originals that would be downloaded: ${missCount}`);
@@ -566,7 +696,8 @@ async function runRefresh(job, root, cfg) {
     if (exists(path.join(root, f))) fs.copyFileSync(path.join(root, f), path.join(bdir, `${path.basename(f).replace(/\.(\w+)$/, '')}-${stamp}.${f.split('.').pop()}`));
   const keep = fs.readdirSync(bdir).sort(); for (const f of keep.slice(0, Math.max(0, keep.length - 15))) fs.unlinkSync(path.join(bdir, f));   // keep the last 5 runs
   if (got.from === 'manifest.json' || exists(path.join(root, 'manifest.json'))) writeAtomic(path.join(root, 'manifest.json'), JSON.stringify(mf, null, 1));
-  writeDataJs(mf, root);
+  prog('Saving', 0, 0);
+  await writeDataJs(mf, root, thumbKnown);
   if (sel.people || exists(path.join(root, 'gallery', 'people.js'))) writePeopleJs(mf, root);
   fs.appendFileSync(path.join(root, 'gallery', 'refresh-log.txt'), `\n=== ${new Date().toISOString()}  ${picked.join(', ')}\n` + S.concat(job.report, job.warnings).join('\n') + '\n');
   log('Saved. The gallery will reload.');

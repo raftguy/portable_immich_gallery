@@ -183,9 +183,30 @@ const dur=d=>{try{if(d==null||d==='')return '';
  if(typeof d==='number'){let n=Math.round(d>86400?d/1000:d);const h=Math.floor(n/3600),m=Math.floor(n%3600/60),p=x=>String(x).padStart(2,'0');return(h?h+':'+p(m):m)+':'+p(n%60)}
  if(typeof d!=='string')return '';
  return d.split('.')[0].replace(/^0:(?=\d+:)/,'')}catch(e){return ''}};
-/* TIF/TIFF: browsers can't show them, so the app's server converts them to JPEG on request (nothing is stored) */
-const TIF=/\.tiff?$/i,conv=(a,w)=>'/api/image?path='+encodeURIComponent(a.path)+(w?'&w='+w:'');
-const thumb=a=>a.thumbnail||a.preview?U(a.thumbnail||a.preview):a.type==='VIDEO'?'':TIF.test(a.path)?(SERVER?conv(a,480):''):U(a.path);
+/* Pictures are tried in order: Immich's thumbnail/preview, then the original file, then (in the app) the server's
+   converter, which handles anything the browser can't decode (RAW, HEIC, TIFF...) and stores nothing.
+   No list of file types: when the browser fails on an original and the converter works, that file type
+   goes straight to the converter for the rest of the session. */
+const conv=(a,w)=>'/api/image?path='+encodeURIComponent(a.path)+(w?'&w='+w:'');
+const extOf=a=>((/\.([^.\/]+)$/.exec(a.path||'')||[])[1]||'').toLowerCase();
+const NOGO=new Set();
+const isConv=u=>String(u).indexOf('/api/image?')===0;
+function chain(a,size){const L=[],add=u=>{if(u&&L.indexOf(u)<0)L.push(u)};
+ if(size==='tile'){add(a.thumbnail&&U(a.thumbnail));add(a.preview&&U(a.preview))}
+ if(size==='view')add(a.preview&&U(a.preview));
+ if(a.type==='VIDEO')return L;
+ if(!(SERVER&&NOGO.has(extOf(a))))add(U(a.path));
+ if(SERVER)add(conv(a,size==='tile'?480:0));
+ return L}
+/* move an <img> to the next picture in its chain; false when there is none left */
+function advance(im,a,size){const L=chain(a,size),cur=im.getAttribute('src')||'',k=L.indexOf(cur);
+ if(cur===U(a.path))im.dataset.of='1';
+ const nx=k>=0?L[k+1]:(!isConv(cur)&&SERVER&&a.type!=='VIDEO'?L[L.length-1]:null);
+ if(!nx)return false;
+ if(isConv(nx)&&im.dataset.of)im.addEventListener('load',()=>NOGO.add(extOf(a)),{once:true});
+ im.src=nx;return true}
+window.__tileErr=im=>{const a=A[im.dataset.xid];if(!a||!advance(im,a,'tile'))im.remove()};
+const thumb=a=>chain(a,'tile')[0]||'';
 const PF=(window.PEOPLE&&window.PEOPLE.faces)||null,PBN=(window.PEOPLE&&window.PEOPLE.byName)||{};   /* gallery/people.js from immich_people.py */
 const names=a=>[...new Set((a.people||[]).map(p=>p&&p.name).concat(PF&&PF[a.id]?PF[a.id].map(f=>f.name):[]).filter(Boolean))];
 const hasStar=a=>names(a).some(n=>STARS.has(n));
@@ -224,7 +245,7 @@ const V=k=>views.find(v=>v.key===k);
 function starCmp(p,q){const d=STARS.size?(STARS.has(p.name)?0:1)-(STARS.has(q.name)?0:1):0;return d||String(p.name).localeCompare(String(q.name),undefined,{numeric:true})}
 const oldest=v=>v.map(i=>day(A[i])).filter(Boolean).sort()[0]||'';
 function collapse(ids){const set=new Set(ids),seen=new Set(),out=[];
- for(const id of ids){const s=A[id]&&A[id].stack;
+ for(const id of ids){if(!A[id])continue;const s=A[id].stack;
   if(!s||!S[s.id]){out.push({vars:[id],d:day(A[id])});continue}
   if(seen.has(s.id))continue;seen.add(s.id);const st=S[s.id],mem=st.members.filter(m=>A[m]);
   const pr=set.has(st.primary)?st.primary:(mem.find(m=>set.has(m))||id),v=[pr].concat(mem.filter(m=>m!==pr));
@@ -344,7 +365,7 @@ function more(){const end=Math.min(items.length,shown+240),f=document.createDocu
   if(grouped()){const g=gkey(it.d);if(g!==lastG){lastG=g;const h=document.createElement('div');h.className='grp';h.textContent=glabel(it.d);f.appendChild(h)}}
   const b=document.createElement('button');b.className='tile';b.dataset.k=k;b.title=a.file;
   try{
-  b.innerHTML=(thumb(a)?'<img loading="lazy" alt="" onerror="this.remove()" data-xid="'+a.id+'"'+(xf(a.id)?' style="transform:'+xf(a.id)+'"':'')+' src="'+thumb(a)+'">':'')+hrtHtml(a)+(a.type==='VIDEO'?'<span class="pill l">&#9654; '+dur(a.duration)+'</span>':'')+(it.vars.length>1?'<span class="pill r">+'+(it.vars.length-1)+'</span>':'');
+  b.innerHTML=(thumb(a)?'<img loading="lazy" alt="" onerror="__tileErr(this)" data-xid="'+a.id+'"'+(xf(a.id)?' style="transform:'+xf(a.id)+'"':'')+' src="'+thumb(a)+'">':'')+hrtHtml(a)+(a.type==='VIDEO'?'<span class="pill l">&#9654; '+dur(a.duration)+'</span>':'')+(it.vars.length>1?'<span class="pill r">+'+(it.vars.length-1)+'</span>':'');
   }catch(err){bad++;badMsg=badMsg||String(err&&err.message||err);console.error('Could not draw',a&&a.file,err);b.innerHTML='<span class="pill l" style="max-width:90%;overflow:hidden">'+esc(a&&a.file||'?')+'</span>'}
   f.appendChild(b)}
  shown=end;$('#grid').appendChild(f);
@@ -434,12 +455,13 @@ function vlcList(a){const base=location.href.split('#')[0].replace(/[^\/]*$/,'')
  msg('Playlist downloaded. Open it from your downloads list and VLC will play the original video.')}
 function killVP(){if(VP){try{VP.destroy()}catch(e){console.error(e)}VP=null}}
 function closeLB(){killVP();$('#lb').hidden=true;$('#obj').innerHTML='';document.body.style.overflow='';if(heartDirty&&(PREF.heart||vk==='hfav'))go(vk);heartDirty=false}
-let tok=0,fullT=0;const WEB=/\.(jpe?g|png|gif|webp|avif|bmp)$/i;
+let tok=0,fullT=0;
 /* The viewer starts with Immich's ~1440px preview; swap in the real file (local, so fast) once you linger or zoom */
-const fullURL=a=>WEB.test(a.path)?U(a.path):TIF.test(a.path)&&SERVER?conv(a):'';
-function loadFull(im,a,t){const u=fullURL(a);if(t!==tok||im.dataset.full||!a.preview||!u)return;im.dataset.full='1';
- const hi=new Image();hi.src=u;
- hi.decode().then(()=>{if(t!==tok||!im.isConnected)return;im.src=hi.src}).catch(()=>{})}
+const fullURL=a=>SERVER&&NOGO.has(extOf(a))?conv(a):U(a.path);
+function loadFull(im,a,t){const u=fullURL(a);if(t!==tok||im.dataset.full||!a.preview||a.type==='VIDEO')return;im.dataset.full='1';
+ const put=x=>{if(t===tok&&im.isConnected)im.src=x.src},hi=new Image();hi.src=u;
+ hi.decode().then(()=>put(hi)).catch(()=>{if(isConv(u)||!SERVER)return;   /* the browser can't read this file: let the app convert it */
+  const c=new Image();c.src=conv(a);c.decode().then(()=>{NOGO.add(extOf(a));put(c)}).catch(()=>{})})}
 function fullLater(im,a){clearTimeout(fullT);const t=tok;fullT=setTimeout(()=>loadFull(im,a,t),300)}
 function fullNow(){const im=$('#obj img');if(im)loadFull(im,cur(),tok)}
 
@@ -618,7 +640,10 @@ function show(keep){tok++;killVP();CHAPS=[];const it=items[li],a=cur(),o=$('#obj
    v.onerror=()=>{if(fb&&!tried){tried=true;v.src=fb;return}if(SERVER){o.innerHTML='';live(a,o);return}fail()};o.appendChild(v)}}
  else{const im=new Image();im.draggable=false;im.alt=a.file;
   im.onload=()=>{if(!im.dataset.nw){im.dataset.nw=im.naturalWidth;im.dataset.nh=im.naturalHeight}refit();if(PREF.info)renderInfo()};
-  im.src=a.preview?U(a.preview):(fullURL(a)||U(a.path));if(TIF.test(a.path)&&!SERVER)setTimeout(()=>toast('TIF photos show at full quality only in the app (Start Gallery).'),400);o.appendChild(im);if(keep&&z>1)loadFull(im,a,tok);else fullLater(im,a);nf=drawFaces(a,o);T()}
+  im.onerror=()=>{if(advance(im,a,'view'))return;
+   if(!SERVER)toast('This browser can\u2019t show this kind of photo file. Open the gallery with the app (Start Gallery) to see it.',9000);
+   else fetch(conv(a)).then(r=>r.ok?'':r.text()).then(t=>{if(t)toast(t,12000)}).catch(()=>{})};
+  im.src=chain(a,'view')[0]||'';o.appendChild(im);if(keep&&z>1)loadFull(im,a,tok);else fullLater(im,a);nf=drawFaces(a,o);T()}
  const nm=names(a);
  $('#cap').innerHTML='<b>'+esc(fmt(a)||a.file)+'</b><div>'+esc(a.file)+(nm.length?' &mdash; '+esc(nm.join(', ')):'')+'</div>';
  zoomNote();$('#orig').href=U(a.path);$('#vlc').style.display=vid?'':'none';$('#orig').style.display=vid?'none':'';$('#vlc').onclick=()=>vlcPlay(a);
@@ -630,7 +655,7 @@ function show(keep){tok++;killVP();CHAPS=[];const it=items[li],a=cur(),o=$('#obj
  $('#vars').innerHTML=it.vars.length>1?it.vars.map((id,j)=>'<button class="ch'+(j===vi?' on':'')+'" data-j="'+j+'" title="'+esc(A[id].file)+'"><img data-xid="'+id+'"'+(xf(id)?' style="transform:'+xf(id)+'"':'')+' src="'+thumb(A[id])+'" alt=""></button>').join(''):'';
  $('#bot').classList.toggle('none',it.vars.length<2);
  renderInfo();
- [li+1,li-1].forEach(k=>{if(items[k]){const p=A[items[k].vars[0]];if(p.type!=='VIDEO'){if(p.preview)new Image().src=U(p.preview);if(TIF.test(p.path)&&SERVER)new Image().src=conv(p);else if(!p.preview)new Image().src=U(p.path)}}})}
+ [li+1,li-1].forEach(k=>{if(items[k]){const p=A[items[k].vars[0]];if(p.type!=='VIDEO'){if(p.preview)new Image().src=U(p.preview);if(SERVER&&NOGO.has(extOf(p)))new Image().src=conv(p);else if(!p.preview)new Image().src=U(p.path)}}})}
 function step(d){const k=li+d;if(k<0||k>=items.length)return;li=k;vi=0;show()}
 function zoom(f,cx,cy){if(cur().type==='VIDEO')return;const r=$('#stage').getBoundingClientRect(),
  mx=(cx==null?0:cx-r.left-r.width/2),my=(cy==null?0:cy-r.top-r.height/2),z2=Math.min(8,Math.max(.1,z*f)),k=z2/z;
@@ -708,7 +733,7 @@ function canvasBlob(a,r,fl){return new Promise((res,rej)=>{const im=new Image();
   const c=document.createElement('canvas');if(rr===90||rr===270){c.width=h;c.height=w}else{c.width=w;c.height=h}
   const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(rr*Math.PI/180);x.scale(fl,1);x.drawImage(im,-w/2,-h/2);
   c.toBlob(b=>b?res(b):rej(new Error('encode')),'image/jpeg',.92)}catch(e){rej(new Error('browser blocked editing local files'))}};
- im.onerror=()=>rej(new Error('image missing'));im.src=fullURL(a)||U(a.path)})}
+ im.onerror=()=>{if(!advance(im,a,'full'))rej(new Error('image missing'))};im.src=fullURL(a)})}
 function dl(blob,name){const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),20000)}
 async function writeAsset(a,dir){
  const s=segsOf(a.path);let base=s.pop();

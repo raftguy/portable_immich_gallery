@@ -44,27 +44,22 @@ function startServer(opts) {
     const p = cp.spawn(v, [f], {detached: true, stdio: 'ignore'}); p.on('error', () => {}); p.unref();
     send(res, 200, 'ok');
   }
-  // Photos browsers can't show (TIFF): ffmpeg turns them into a JPEG on request. Streamed, never stored.
-  // ?path=library/...tif  &w=400 for a small version (grid tiles); without w the full resolution.
+  // Photos the browser can't show (RAW, HEIC, TIFF, ...): the viewer asks here only after the browser failed.
+  // imgconv.js uses the big JPEG inside the file if there is one, otherwise ffmpeg. Streamed, never stored.
+  // ?path=library/...  &w=480 for a small version (grid tiles); without w the full picture.
+  const {convert} = require('./imgconv');
   let imgBusy = 0; const imgWait = [];
   const imgSlot = fn => { if (imgBusy < 3) { imgBusy++; fn(); } else imgWait.push(fn); };
   const imgDone = () => { imgBusy--; const n = imgWait.shift(); if (n) { imgBusy++; n(); } };
   function image(q, res) {
     const f = safe(q.get('path')), w = Math.min(8192, Math.max(0, parseInt(q.get('w'), 10) || 0));
-    if (!f || !/\.(tiff?)$/i.test(f) || !fs.existsSync(f)) return send(res, 404, 'not found');
-    imgSlot(() => {
-      let done = false; const fin = () => { if (!done) { done = true; imgDone(); } };
-      const vf = (w ? `scale='min(${w},iw)':-2:flags=lanczos,` : '') + 'format=yuvj444p';
-      const ff = cp.spawn(FFM, ['-nostdin', '-v', 'error', '-i', f, '-frames:v', '1', '-vf', vf, '-q:v', w ? '4' : '2', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'], {stdio: ['ignore', 'pipe', 'pipe']});
-      const chunks = []; let err = '';
-      ff.stdout.on('data', d => chunks.push(d)); ff.stderr.on('data', d => { err += d; });
-      ff.on('error', () => { fin(); if (!res.headersSent) send(res, 500, 'could not start ffmpeg (tools\\ffmpeg\\bin)'); });
-      ff.on('close', code => { fin(); if (res.headersSent) return;
-        const b = Buffer.concat(chunks);
-        if (code !== 0 || !b.length) return send(res, 500, 'convert failed: ' + err.trim().slice(0, 300));
-        res.writeHead(200, {'Content-Type': 'image/jpeg', 'Content-Length': b.length, 'Cache-Control': 'private, max-age=3600'}); res.end(b); });
-      res.on('close', () => { if (!done) ff.kill('SIGKILL'); });
-    });
+    if (!f || !fs.existsSync(f) || !fs.statSync(f).isFile()) return send(res, 404, 'not found');
+    imgSlot(() => convert(FFM, f, w).then(r => {
+      if (!res.writableEnded) { res.writeHead(200, {'Content-Type': 'image/jpeg', 'Content-Length': r.jpg.length, 'Cache-Control': 'private, max-age=3600', 'X-Converted': r.how}); res.end(r.jpg); }
+    }, e => {
+      const m = String(e && e.message || e), old = /invalid data|moov atom|could not find codec|unknown|not supported/i.test(m);
+      send(res, 415, 'This picture could not be converted: ' + m + (old ? '. The ffmpeg in tools\\ffmpeg\\bin may be too old for this file type (HEIC needs ffmpeg 7.1 or newer).' : ''));
+    }).finally(imgDone));
   }
   function file(req, res, f) {
     fs.stat(f, (e, st) => {
