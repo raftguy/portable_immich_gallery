@@ -14,9 +14,10 @@
     Other switches:  -Root <folder> (the gallery folder; found automatically if left out)
                      -Check (only say whether an update is available)   -Undo (put back the previous version)
                      -Force (install even if the version is not newer)   -Yes (do not ask questions)
+                     -Relaunch (used by the app's "Check for updates": reopen the gallery afterwards, even if nothing changed)
     Works with the PowerShell 5.1 that comes with Windows 10 and 11.
 #>
-param([string]$Package, [string]$Zip, [string]$Root, [switch]$Check, [switch]$Undo, [switch]$Force, [switch]$Yes)
+param([string]$Package, [string]$Zip, [string]$Root, [switch]$Check, [switch]$Undo, [switch]$Force, [switch]$Yes, [switch]$Relaunch)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
@@ -126,6 +127,8 @@ function Get-Installed([string]$root) {
 # ---------- the app must be closed while app.asar is replaced ----------
 function Close-App([string]$appDir) {
     $ps = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq 'Family Gallery' })
+    for ($i = 0; $i -lt 30 -and $ps.Count -gt 0 -and $Relaunch; $i++) {        # the app is closing itself: give it a moment
+        Start-Sleep -Milliseconds 500; $ps = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq 'Family Gallery' }) }
     if ($ps.Count -eq 0) { return }
     Say 'The Family Gallery window is open. It needs to close for the update.' 'Yellow'
     if (-not (Ask 'Close it now?')) { throw 'Please close Family Gallery and run the update again.' }
@@ -262,13 +265,23 @@ function Restore-Backup([string]$bdir, [string]$root, [string]$appDir) {
     return $r
 }
 
+function Open-Gallery([string]$root) {
+    if (-not $root) { return }
+    $ad = Find-AppDir $root
+    if ($ad) { Start-Process -FilePath (Join-Path $ad $AppExe) -WorkingDirectory $ad; return }
+    $start = Join-Path $root 'Start Gallery.bat'
+    if (Test-Path -LiteralPath $start) { Start-Process -FilePath $start -WorkingDirectory $root }
+}
+
 # ================= main =================
+function Invoke-Main {
 try {
     Say ''
     Say '  Family Gallery updater' 'Cyan'
     Say '  (photos, videos and favorites are never changed)' 'DarkGray'
     Say ''
     $root = Pick-Root
+    $script:GalleryRoot = $root
     New-Item -ItemType Directory -Path (JP $root 'tools\update') -Force | Out-Null
     $script:Log = JP $root 'tools\update\update-log.txt'
     $appDir = Find-AppDir $root
@@ -277,13 +290,13 @@ try {
 
     if ($Undo) {
         $b = @(Get-ChildItem -LiteralPath (JP $root 'tools\update\backup') -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'restore.json') } | Sort-Object LastWriteTime -Descending)
-        if ($b.Count -eq 0) { Say 'There is no earlier version to go back to.' 'Yellow'; exit 0 }
+        if ($b.Count -eq 0) { Say 'There is no earlier version to go back to.' 'Yellow'; return 0 }
         $r = Read-Json (Join-Path $b[0].FullName 'restore.json')
-        if (-not (Ask ('Go back from version ' + $r.toVersion + ' to ' + $r.fromVersion + '?'))) { exit 0 }
+        if (-not (Ask ('Go back from version ' + $r.toVersion + ' to ' + $r.fromVersion + '?'))) { return 0 }
         if (@($r.files | Where-Object { $_.target -like '{app}*' }).Count) { Close-App $appDir }
         Restore-Backup $b[0].FullName $root $appDir | Out-Null
         Remove-Item -LiteralPath $b[0].FullName -Recurse -Force
-        Say ('Done. The gallery is back to version ' + $r.fromVersion + '.') 'Green'; exit 0
+        Say ('Done. The gallery is back to version ' + $r.fromVersion + '.') 'Green'; return 0
     }
 
     # where is the update?
@@ -298,35 +311,45 @@ try {
         if (-not $pkg) {
             $base = Get-OnlineBase $root
             if ($base) { Say 'Checking online for a new version...' 'White'
-                try { $pkg = Get-OnlinePackage $base $root $appDir } catch { Say ('Could not reach the update site: ' + $_.Exception.Message) 'Yellow'; Say 'No changes were made. Try again later, or ask for an update file.' 'Yellow'; exit 1 } }
+                try { $pkg = Get-OnlinePackage $base $root $appDir } catch { Say ('Could not reach the update site: ' + $_.Exception.Message) 'Yellow'; Say 'No changes were made. Try again later, or ask for an update file.' 'Yellow'; return 1 } }
         }
     }
-    if (-not $pkg) { Say 'No update was found. If someone sent you an update file (gallery-update-....zip), put it in Downloads or on the gallery drive and run this again.' 'Yellow'; exit 0 }
+    if (-not $pkg) { Say 'No update was found. If someone sent you an update file (gallery-update-....zip), put it in Downloads or on the gallery drive and run this again.' 'Yellow'; return 0 }
 
     $m = $pkg.manifest
     if ($m.format -gt 1) { throw 'This update needs a newer updater. Ask for the full update zip.' }
-    if ((Ver $m.version) -lt (Ver $cur.version) -and -not $Force) { Say ('The gallery already has version ' + $cur.version + ', which is newer than this update (' + $m.version + '). Nothing to do.') 'Green'; exit 0 }
+    if ((Ver $m.version) -lt (Ver $cur.version) -and -not $Force) { Say ('The gallery already has version ' + $cur.version + ', which is newer than this update (' + $m.version + '). Nothing to do.') 'Green'; return 0 }
     $need = Plan $m $root $appDir
     if ($need.Count -eq 0) {
         Say ('Already up to date (version ' + $m.version + ').') 'Green'
         if (-not $Check -and (Ver $m.version) -ne (Ver $cur.version)) { Write-Json @{ version = $m.version; date = (Get-Date -Format 's'); from = $cur.version } (JP $root 'tools\update\installed.json') }
-        exit 0
+        return 0
     }
     Say ''
     Say ('Version ' + $m.version + ' is available.') 'Cyan'
     foreach ($l in @($m.notes)) { if ($l) { Say ('  - ' + $l) 'White' } }
     Say ('Files to update: ' + (($need | ForEach-Object { $_.target }) -join ', ')) 'DarkGray'
-    if ($Check) { exit 0 }
-    if (-not (Ask 'Install it now?')) { Say 'Nothing was changed.'; exit 0 }
+    if ($Check) { return 0 }
+    if (-not (Ask 'Install it now?')) { Say 'Nothing was changed.'; return 0 }
     Fetch-Needed $pkg $need
     Install $m $pkg.dir $need $root $appDir $cur.version
     Say ''
     Say ('Done! The gallery is now version ' + $m.version + '. (To undo: run "Update Gallery.bat" with -Undo, or double-click "Undo last update.bat" in tools\update.)') 'Green'
     $start = Join-Path $root 'Start Gallery.bat'
-    if (-not $Yes -and (Test-Path -LiteralPath $start) -and (Ask 'Open the gallery now?')) { Start-Process -FilePath $start -WorkingDirectory $root }
-    exit 0
+    if (-not $Yes -and -not $Relaunch -and (Test-Path -LiteralPath $start) -and (Ask 'Open the gallery now?')) { Start-Process -FilePath $start -WorkingDirectory $root }
+    return 0
 } catch {
     Say ''
     Say ('Sorry, the update stopped: ' + $_.Exception.Message) 'Red'
-    exit 2
+    return 2
 }
+}
+
+$script:GalleryRoot = $null
+$out = @(Invoke-Main)
+$code = 0; if ($out.Count -gt 0 -and $out[-1] -is [int]) { $code = $out[-1] }
+if ($Relaunch) {
+    if ($code -ne 0) { Read-Host 'Press Enter to reopen the gallery' | Out-Null } else { Say 'Reopening the gallery...' 'Cyan'; Start-Sleep -Seconds 2 }
+    try { Open-Gallery $script:GalleryRoot } catch { Say ('Could not reopen the gallery: ' + $_.Exception.Message) 'Yellow' }
+}
+exit $code

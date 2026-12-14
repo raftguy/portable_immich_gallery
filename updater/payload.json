@@ -2,6 +2,7 @@
   "version": "1.2.0",
   "notes": [
     "Refresh from Immich inside the app: new descriptions, people, faces, albums and tags (sidebar button or Ctrl+Shift+R)",
+    "\"Check for updates\" in the app's sidebar: updates and reopens the gallery by itself",
     "New video player: chapters, speed, keyboard shortcuts, remembers where you stopped",
     "People (faces) and descriptions in the info panel",
     "The app opens full screen size; F11 for full screen",

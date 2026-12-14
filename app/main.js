@@ -11,7 +11,8 @@ app.whenReady().then(async () => {
   const enc = () => { try { return safeStorage.isEncryptionAvailable(); } catch (e) { return false; } };
   const {port} = await startServer({root, settingsDir: app.getPath('userData'),       // the Immich key stays on this computer, never on the drive
     encrypt: enc() ? s => safeStorage.encryptString(s).toString('base64') : null,
-    decrypt: enc() ? s => safeStorage.decryptString(Buffer.from(s, 'base64')) : null}), home = `http://127.0.0.1:${port}`;
+    decrypt: enc() ? s => safeStorage.decryptString(Buffer.from(s, 'base64')) : null,
+    onUpdateInstall: () => app.quit()}), home = `http://127.0.0.1:${port}`;
   const w = new BrowserWindow({width: 1400, height: 900, backgroundColor: '#1c1e22', autoHideMenuBar: true, title: 'Family Gallery', show: false, fullscreenable: true});
   w.once('ready-to-show', () => { w.maximize(); w.show(); });          // open filling the screen
   w.webContents.on('before-input-event', (e, input) => {              // F11 = full screen, like a browser
