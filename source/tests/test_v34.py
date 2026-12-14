@@ -29,7 +29,7 @@ ORIG = {"j1": (jpeg(4000, 3000, b"photo-j1"), "image/jpeg", "j1.jpg"),
         "r1": (b"FUJIFILMCCD-RAW 0201FF383501-raw-bytes", "image/x-fuji-raf", "r1.raf"),
         "t1": (b"II*\x00tiff-bytes-here", "image/tiff", "t1.tif"),
         "p1": (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", 800, 600) + b"png", "image/png", "p1.png")}
-st = {"assets": {}, "content": {}, "people": {"pp": {"id": "pp", "name": "Pat", "isHidden": False, "updatedAt": "1"}},
+st = {"assets": {}, "content": {}, "people": {"pp": {"id": "pp", "name": "Person C", "isHidden": False, "updatedAt": "1"}},
       "faces": {"j1": [{"id": "f", "boundingBoxX1": 1, "boundingBoxY1": 1, "boundingBoxX2": 9, "boundingBoxY2": 9,
                         "imageWidth": 100, "imageHeight": 100, "personId": "pp"}]},
       "albums": {"al": {"albumName": "Fam", "assets": list(ORIG)}}, "fullsize": ["h1", "t1"]}   # r1: Immich has no full-size image
@@ -46,7 +46,7 @@ out = root / "Gallery Files"
 for d in ("library/Fam", "gallery/thumbs", "gallery/preview", "tools/gallery-app"):
     (out / d).mkdir(parents=True)
 (out / "START HERE.html").write_text("x")
-mf = {"assets": [], "albums": [{"name": "Fam", "assets": list(ORIG)}], "people": [{"name": "Pat", "assets": ["j1"]}]}
+mf = {"assets": [], "albums": [{"name": "Fam", "assets": list(ORIG)}], "people": [{"name": "Person C", "assets": ["j1"]}]}
 for aid, (b, mime, fn) in ORIG.items():
     (out / "library/Fam" / fn).write_bytes(b)
     mf["assets"].append({"id": aid, "file": fn, "path": "library/Fam/" + fn, "type": "IMAGE", "takenAt": "2024-01-01"})
