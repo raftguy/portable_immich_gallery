@@ -1,0 +1,19 @@
+{
+  "version": "1.1.0",
+  "notes": [
+    "New video player: chapters, speed, keyboard shortcuts, remembers where you stopped",
+    "People (faces) and descriptions in the info panel",
+    "The app opens full screen size; F11 for full screen",
+    "\"Make better video copies.bat\" for old tape videos"
+  ],
+  "files": [
+    {"source": "../viewer/START HERE.html", "target": "START HERE.html"},
+    {"source": "../viewer/gallery/video-player.js", "target": "gallery/video-player.js"},
+    {"source": "../viewer/gallery/video-player.css", "target": "gallery/video-player.css"},
+    {"source": "../viewer/gallery/site-config.example.js", "target": "gallery/site-config.js", "onlyIfMissing": true},
+    {"source": "../build/app.asar", "target": "{app}/resources/app.asar"},
+    {"source": "../app/server.js", "target": "tools/server/server.js", "onlyIfPresent": true},
+    {"source": "../viewer/Make better video copies.bat", "target": "Make better video copies.bat"},
+    {"source": "../viewer/make-video-copies.ps1", "target": "make-video-copies.ps1"}
+  ]
+}

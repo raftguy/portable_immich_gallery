@@ -1,0 +1,332 @@
+<#  Family Gallery updater.
+
+    Updates the gallery's app files (START HERE.html, gallery\*.js / *.css, the Electron app's app.asar, helper
+    scripts) on a gallery drive. It NEVER touches photos or videos (library\), the photo list (gallery\data.js),
+    favorites (gallery\favorites.js), thumbnails or playback copies. Every file it changes is backed up first, so
+    an update can be undone.
+
+    Where updates come from, in this order:
+      1. -Package <folder>   an unzipped update (this is what "Install update.bat" in an update zip uses)
+      2. -Zip <file>         an update zip
+      3. a gallery-update-*.zip found on the gallery drive, in tools\update\, in Downloads or on the Desktop
+      4. online, if tools\update\update-url.txt holds a web address: only the files that changed are downloaded
+
+    Other switches:  -Root <folder> (the gallery folder; found automatically if left out)
+                     -Check (only say whether an update is available)   -Undo (put back the previous version)
+                     -Force (install even if the version is not newer)   -Yes (do not ask questions)
+    Works with the PowerShell 5.1 that comes with Windows 10 and 11.
+#>
+param([string]$Package, [string]$Zip, [string]$Root, [switch]$Check, [switch]$Undo, [switch]$Force, [switch]$Yes)
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+
+$AppExe = 'Family Gallery.exe'
+$KeepBackups = 3
+$script:Log = $null
+
+function Say([string]$m, [string]$c = 'Gray') { Write-Host $m -ForegroundColor $c; if ($script:Log) { try { Add-Content -LiteralPath $script:Log -Value ((Get-Date -Format 's') + '  ' + $m) } catch {} } }
+function Ask([string]$q, [bool]$def = $true) {
+    if ($Yes) { return $def }
+    $s = if ($def) { ' [Y/n] ' } else { ' [y/N] ' }
+    $a = Read-Host ($q + $s)
+    if ([string]::IsNullOrWhiteSpace($a)) { return $def }
+    return $a.Trim().ToLower().StartsWith('y')
+}
+function Hash([string]$f) { (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLower() }
+function Write-Json($obj, [string]$path) {
+    $d = Split-Path -Parent $path; if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+    [IO.File]::WriteAllText($path, ($obj | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding $false))
+}
+function JP([string]$b) { foreach ($a in $args) { foreach ($s in ([string]$a -split '[\\/]')) { if ($s) { $b = Join-Path $b $s } } }; return $b }
+function Read-Json([string]$path) { [IO.File]::ReadAllText($path) | ConvertFrom-Json }
+function Ver([string]$v) { try { return [version]$v } catch { return [version]'0.0' } }
+
+# ---------- safety: the only places an update may write ----------
+function Test-SafeTarget([string]$t, [bool]$createOnly = $false) {
+    if ([string]::IsNullOrWhiteSpace($t)) { return $false }
+    $t = $t.Replace('\', '/')
+    if ($t -match '(^|/)\.\.(/|$)' -or $t -match ':' -or $t.StartsWith('/')) { return $false }
+    if ($t -match '^(library|gallery/playback|gallery/thumbs?|gallery/preview|gallery/people)(/|$)') { return $false }
+    if ($t -match '^gallery/site-config\.js$') { return $createOnly }   # the gallery's name: may be created once, never replaced
+    if ($t -match '^gallery/(data|favorites|people)\.js$') { return $false }
+    $ok = @(
+        '^START HERE\.html$',
+        '^[^/]+\.(bat|cmd|ps1|txt)$',                 # helper scripts and notes at the top of the drive
+        '^gallery/[^/]+\.(js|css)$',                  # viewer code next to data.js (data.js / favorites.js refused above)
+        '^tools/(update|server)/[^/]+$',              # this updater, the node server script
+        '^\{app\}/resources/app\.asar$'               # the Electron app's code (about 10 KB)
+    )
+    foreach ($p in $ok) { if ($t -match $p) { return $true } }
+    return $false
+}
+
+# ---------- finding things ----------
+function Test-GalleryRoot([string]$d) {
+    if (-not $d) { return $false }
+    try { return (Test-Path -LiteralPath (Join-Path $d 'START HERE.html')) -and (Test-Path -LiteralPath (Join-Path $d 'gallery')) } catch { return $false }
+}
+function Find-Roots {
+    $found = New-Object System.Collections.ArrayList
+    $d = $PSScriptRoot
+    for ($i = 0; $i -lt 5 -and $d; $i++) { if (Test-GalleryRoot $d) { [void]$found.Add((Resolve-Path -LiteralPath $d).Path); return $found }; $d = Split-Path -Parent $d }
+    $drives = @()
+    try { $drives = Get-CimInstance Win32_LogicalDisk -ErrorAction Stop | Sort-Object @{e = { if ($_.DriveType -eq 2) { 0 } else { 1 } } } | ForEach-Object { $_.DeviceID + '\' } } catch {
+        $drives = Get-PSDrive -PSProvider FileSystem | ForEach-Object { $_.Root } }
+    foreach ($r in $drives) {
+        if (-not (Test-Path -LiteralPath $r)) { continue }
+        if (Test-GalleryRoot $r) { [void]$found.Add($r); continue }
+        try { Get-ChildItem -LiteralPath $r -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch '^(Windows|Program Files.*|ProgramData|Users|\$.*|System Volume Information)$' } |
+              ForEach-Object { if (Test-GalleryRoot $_.FullName) { [void]$found.Add($_.FullName) } } } catch {}
+    }
+    return $found
+}
+function Pick-Root {
+    if ($Root) { if (Test-GalleryRoot $Root) { return (Resolve-Path -LiteralPath $Root).Path }; throw "No gallery in '$Root' (it needs START HERE.html and a gallery folder)." }
+    while ($true) {
+        $r = @(Find-Roots)
+        if ($r.Count -eq 1) { return $r[0] }
+        if ($r.Count -gt 1) {
+            Say 'More than one gallery was found:' 'Yellow'
+            for ($i = 0; $i -lt $r.Count; $i++) { Say ('  ' + ($i + 1) + ')  ' + $r[$i]) 'White' }
+            if ($Yes) { throw 'More than one gallery found; use -Root.' }
+            $n = Read-Host 'Type the number of the one to update'
+            $k = 0; if ([int]::TryParse($n, [ref]$k) -and $k -ge 1 -and $k -le $r.Count) { return $r[$k - 1] }
+            continue
+        }
+        if ($Yes) { throw 'No gallery drive found.' }
+        Say 'Could not find the gallery drive.' 'Yellow'
+        $a = Read-Host 'Plug in the gallery USB drive and press Enter (or type the gallery folder, or Q to quit)'
+        if ($a -match '^\s*q\s*$') { exit 1 }
+        if ($a.Trim()) { $a = $a.Trim().Trim('"'); if (Test-GalleryRoot $a) { return (Resolve-Path -LiteralPath $a).Path }; Say "That folder has no START HERE.html." 'Yellow' }
+    }
+}
+function Find-AppDir([string]$root) {
+    foreach ($c in @('tools\gallery-app', 'gallery-app', 'tools\Family Gallery', 'Family Gallery', 'app')) {
+        $d = JP $root $c; if (Test-Path -LiteralPath (Join-Path $d $AppExe)) { return $d } }
+    foreach ($top in @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch '^(library|gallery)$' })) {
+        if (Test-Path -LiteralPath (Join-Path $top.FullName $AppExe)) { return $top.FullName }
+        foreach ($sub in @(Get-ChildItem -LiteralPath $top.FullName -Directory -ErrorAction SilentlyContinue)) {
+            if (Test-Path -LiteralPath (Join-Path $sub.FullName $AppExe)) { return $sub.FullName } }
+    }
+    return $null
+}
+function Resolve-Target([string]$root, [string]$appDir, [string]$t) {
+    $parts = $t.Replace('\', '/').Split('/')
+    if ($parts[0] -eq '{app}') { if (-not $appDir) { return $null }; $p = $appDir; $parts = $parts[1..($parts.Count - 1)] } else { $p = $root }
+    foreach ($x in $parts) { $p = Join-Path $p $x }
+    return $p
+}
+function Get-Installed([string]$root) {
+    $f = JP $root 'tools\update\installed.json'
+    if (Test-Path -LiteralPath $f) { try { return Read-Json $f } catch {} }
+    return [pscustomobject]@{ version = '1.0.0'; date = ''; note = 'original version (no updater yet)' }
+}
+
+# ---------- the app must be closed while app.asar is replaced ----------
+function Close-App([string]$appDir) {
+    $ps = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq 'Family Gallery' })
+    if ($ps.Count -eq 0) { return }
+    Say 'The Family Gallery window is open. It needs to close for the update.' 'Yellow'
+    if (-not (Ask 'Close it now?')) { throw 'Please close Family Gallery and run the update again.' }
+    foreach ($p in $ps) { try { [void]$p.CloseMainWindow() } catch {} }
+    Start-Sleep -Seconds 4
+    foreach ($p in @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq 'Family Gallery' })) { try { $p.Kill() } catch {} }
+    Start-Sleep -Seconds 1
+}
+
+# ---------- getting an update ----------
+function Find-PackageDir([string]$dir) {
+    $m = Get-ChildItem -LiteralPath $dir -Recurse -Filter 'update.json' -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $m) { throw "No update.json inside '$dir'." }
+    return $m.DirectoryName
+}
+function Open-Zip([string]$zip) {
+    $t = Join-Path ([IO.Path]::GetTempPath()) ('gallery-update-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    Expand-Archive -LiteralPath $zip -DestinationPath $t -Force
+    return Find-PackageDir $t
+}
+function Find-Zips([string]$root) {
+    $places = @($root, (JP $root 'tools\update'))
+    if ($env:USERPROFILE) { $places += (Join-Path $env:USERPROFILE 'Downloads'); $places += (Join-Path $env:USERPROFILE 'Desktop') }
+    $z = foreach ($p in $places) { if (Test-Path -LiteralPath $p) { Get-ChildItem -LiteralPath $p -Filter 'gallery-update-*.zip' -File -ErrorAction SilentlyContinue } }
+    return @($z | Sort-Object { Ver ($_.BaseName -replace '^gallery-update-', '') } -Descending)
+}
+function Get-Url([string]$url, [string]$dest) {
+    $d = Split-Path -Parent $dest; if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+    for ($i = 1; $i -le 5; $i++) {
+        try {
+            if (Get-Command Start-BitsTransfer -ErrorAction SilentlyContinue) {   # BITS resumes on a flaky connection
+                try { Start-BitsTransfer -Source $url -Destination $dest -ErrorAction Stop; return } catch {}
+            }
+            Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing -TimeoutSec 120; return
+        } catch { if ($i -eq 5) { throw "Download failed: $url ($($_.Exception.Message))" }; Say "  connection problem, trying again ($i of 4)..." 'Yellow'; Start-Sleep -Seconds (3 * $i) }
+    }
+}
+function Get-OnlineBase([string]$root) {
+    $f = JP $root 'tools\update\update-url.txt'
+    if (-not (Test-Path -LiteralPath $f)) { return $null }
+    $u = (Get-Content -LiteralPath $f | Where-Object { $_ -match '^\s*https?://' } | Select-Object -First 1)
+    if (-not $u) { return $null }
+    $u = $u.Trim(); if (-not $u.EndsWith('/')) { $u += '/' }; return $u
+}
+# Downloads update.json, then only the files whose contents differ from what is on the drive.
+function Get-OnlinePackage([string]$base, [string]$root, [string]$appDir) {
+    $t = Join-Path ([IO.Path]::GetTempPath()) ('gallery-update-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    Get-Url ($base + 'update.json?' + [DateTime]::UtcNow.Ticks) (Join-Path $t 'update.json')
+    $m = Read-Json (Join-Path $t 'update.json')
+    return @{ dir = $t; manifest = $m; base = $base }
+}
+function Fetch-Needed($pkg, [object[]]$need) {
+    if (-not $pkg.base) { return }
+    $prefix = 'files/'; if ($null -ne $pkg.manifest.fileUrlPrefix) { $prefix = [string]$pkg.manifest.fileUrlPrefix }
+    $total = 0; foreach ($n in $need) { $total += [int64]$n.size }
+    Say ('Downloading ' + $need.Count + ' file(s), ' + [math]::Round($total / 1KB) + ' KB...') 'Cyan'
+    foreach ($n in $need) {
+        $dest = Join-Path (Join-Path $pkg.dir 'files') $n.sha256
+        if ((Test-Path -LiteralPath $dest) -and (Hash $dest) -eq $n.sha256) { continue }
+        Get-Url ($pkg.base + $prefix + $n.sha256) $dest
+    }
+}
+
+# ---------- installing ----------
+function Plan([object]$m, [string]$root, [string]$appDir) {
+    $need = @(); $skipped = @()
+    foreach ($f in $m.files) {
+        if (-not (Test-SafeTarget $f.target ([bool]$f.onlyIfMissing))) { Say ("  refused (not an app file): " + $f.target) 'Red'; continue }
+        $dest = Resolve-Target $root $appDir $f.target
+        if (-not $dest) { $skipped += $f.target; continue }
+        if ($f.onlyIfMissing -and (Test-Path -LiteralPath $dest)) { continue }
+        if ($f.onlyIfPresent -and -not (Test-Path -LiteralPath $dest)) { continue }   # e.g. tools\server\server.js on drives that use it
+        if ((Test-Path -LiteralPath $dest) -and (Hash $dest) -eq $f.sha256.ToLower()) { continue }
+        $need += [pscustomobject]@{ target = $f.target; sha256 = $f.sha256.ToLower(); size = $f.size; dest = $dest; existed = (Test-Path -LiteralPath $dest) }
+    }
+    if ($skipped.Count) { Say ('  The gallery app (' + $AppExe + ') is not on this drive, so these were skipped: ' + ($skipped -join ', ')) 'Yellow' }
+    return , $need
+}
+function Install([object]$m, [string]$pkgDir, [object[]]$need, [string]$root, [string]$appDir, [string]$fromVersion) {
+    foreach ($n in $need) {                                         # check everything before changing anything
+        $src = Join-Path (Join-Path $pkgDir 'files') $n.sha256
+        if (-not (Test-Path -LiteralPath $src)) { throw "The update is missing a file for $($n.target)." }
+        if ((Hash $src) -ne $n.sha256) { throw "A file in the update is damaged ($($n.target)). Nothing was changed. Download the update again." }
+    }
+    $free = (Get-Item -LiteralPath $root).PSDrive.Free
+    $total = 0; foreach ($n in $need) { $total += 2 * [int64]$n.size }
+    if ($free -and $free -lt $total + 1MB) { throw 'The drive is full. Nothing was changed.' }
+    if (@($need | Where-Object { $_.target -like '{app}*' }).Count -gt 0) { Close-App $appDir }
+
+    $bdir = JP $root 'tools\update\backup' ($fromVersion + '_' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    New-Item -ItemType Directory -Path $bdir -Force | Out-Null
+    $inst = JP $root 'tools\update\installed.json'
+    if (Test-Path -LiteralPath $inst) { Copy-Item -LiteralPath $inst -Destination (Join-Path $bdir 'installed.json') -Force }
+    $restore = @{ fromVersion = $fromVersion; toVersion = $m.version; files = @() }
+    $done = @()
+    try {
+        foreach ($n in $need) {
+            $src = Join-Path (Join-Path $pkgDir 'files') $n.sha256
+            $dd = Split-Path -Parent $n.dest; if (-not (Test-Path -LiteralPath $dd)) { New-Item -ItemType Directory -Path $dd -Force | Out-Null }
+            if ($n.existed) { $b = Resolve-Target (Join-Path $bdir 'files') (JP $bdir 'files\{app}') $n.target
+                              New-Item -ItemType Directory -Path (Split-Path -Parent $b) -Force | Out-Null; Copy-Item -LiteralPath $n.dest -Destination $b -Force }
+            $restore.files += @{ target = $n.target; existed = $n.existed }
+            Write-Json $restore (Join-Path $bdir 'restore.json')
+            $tmp = $n.dest + '.new'
+            Copy-Item -LiteralPath $src -Destination $tmp -Force
+            if ((Hash $tmp) -ne $n.sha256) { Remove-Item -LiteralPath $tmp -Force; throw "Writing $($n.target) to the drive failed (the copy does not match)." }
+            Move-Item -LiteralPath $tmp -Destination $n.dest -Force
+            $done += $n
+            Say ('  updated  ' + $n.target) 'Green'
+        }
+    } catch {
+        Say ('Problem: ' + $_.Exception.Message) 'Red'
+        Say 'Putting back the files that were already changed...' 'Yellow'
+        Restore-Backup $bdir $root $appDir | Out-Null
+        throw 'The update did not finish. Your gallery is as it was before.'
+    }
+    Write-Json @{ version = $m.version; date = (Get-Date -Format 's'); from = $fromVersion } $inst
+    $old = @(Get-ChildItem -LiteralPath (JP $root 'tools\update\backup') -Directory | Sort-Object LastWriteTime -Descending | Select-Object -Skip $KeepBackups)
+    foreach ($o in $old) { Remove-Item -LiteralPath $o.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+}
+function Restore-Backup([string]$bdir, [string]$root, [string]$appDir) {
+    $r = Read-Json (Join-Path $bdir 'restore.json')
+    foreach ($f in $r.files) {
+        if (-not (Test-SafeTarget $f.target $true)) { continue }
+        if ($f.target -match '^(tools/update/|Update Gallery\.bat$)') { continue }   # keep the updater itself, so it can update again
+        $dest = Resolve-Target $root $appDir $f.target; if (-not $dest) { continue }
+        if ($f.existed) { $b = Resolve-Target (Join-Path $bdir 'files') (JP $bdir 'files\{app}') $f.target
+                          if (Test-Path -LiteralPath $b) { Copy-Item -LiteralPath $b -Destination $dest -Force; Say ('  restored ' + $f.target) 'Green' } }
+        elseif (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Force; Say ('  removed  ' + $f.target) 'Green' }
+    }
+    $inst = JP $root 'tools\update\installed.json'
+    if (Test-Path -LiteralPath (Join-Path $bdir 'installed.json')) { Copy-Item -LiteralPath (Join-Path $bdir 'installed.json') -Destination $inst -Force }
+    elseif (Test-Path -LiteralPath $inst) { Remove-Item -LiteralPath $inst -Force }
+    return $r
+}
+
+# ================= main =================
+try {
+    Say ''
+    Say '  Family Gallery updater' 'Cyan'
+    Say '  (photos, videos and favorites are never changed)' 'DarkGray'
+    Say ''
+    $root = Pick-Root
+    New-Item -ItemType Directory -Path (JP $root 'tools\update') -Force | Out-Null
+    $script:Log = JP $root 'tools\update\update-log.txt'
+    $appDir = Find-AppDir $root
+    $cur = Get-Installed $root
+    Say ('Gallery: ' + $root + '    installed version: ' + $cur.version) 'White'
+
+    if ($Undo) {
+        $b = @(Get-ChildItem -LiteralPath (JP $root 'tools\update\backup') -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'restore.json') } | Sort-Object LastWriteTime -Descending)
+        if ($b.Count -eq 0) { Say 'There is no earlier version to go back to.' 'Yellow'; exit 0 }
+        $r = Read-Json (Join-Path $b[0].FullName 'restore.json')
+        if (-not (Ask ('Go back from version ' + $r.toVersion + ' to ' + $r.fromVersion + '?'))) { exit 0 }
+        if (@($r.files | Where-Object { $_.target -like '{app}*' }).Count) { Close-App $appDir }
+        Restore-Backup $b[0].FullName $root $appDir | Out-Null
+        Remove-Item -LiteralPath $b[0].FullName -Recurse -Force
+        Say ('Done. The gallery is back to version ' + $r.fromVersion + '.') 'Green'; exit 0
+    }
+
+    # where is the update?
+    $pkg = $null
+    if ($Package) { $d = Find-PackageDir $Package; $pkg = @{ dir = $d; manifest = (Read-Json (Join-Path $d 'update.json')) } }
+    elseif ($Zip) { $d = Open-Zip $Zip; $pkg = @{ dir = $d; manifest = (Read-Json (Join-Path $d 'update.json')) } }
+    else {
+        foreach ($z in (Find-Zips $root)) {
+            if ((Ver ($z.BaseName -replace '^gallery-update-', '')) -gt (Ver $cur.version) -or $Force) {
+                Say ('Found update file: ' + $z.FullName) 'White'; $d = Open-Zip $z.FullName; $pkg = @{ dir = $d; manifest = (Read-Json (Join-Path $d 'update.json')) }; break }
+        }
+        if (-not $pkg) {
+            $base = Get-OnlineBase $root
+            if ($base) { Say 'Checking online for a new version...' 'White'
+                try { $pkg = Get-OnlinePackage $base $root $appDir } catch { Say ('Could not reach the update site: ' + $_.Exception.Message) 'Yellow'; Say 'No changes were made. Try again later, or ask for an update file.' 'Yellow'; exit 1 } }
+        }
+    }
+    if (-not $pkg) { Say 'No update was found. If someone sent you an update file (gallery-update-....zip), put it in Downloads or on the gallery drive and run this again.' 'Yellow'; exit 0 }
+
+    $m = $pkg.manifest
+    if ($m.format -gt 1) { throw 'This update needs a newer updater. Ask for the full update zip.' }
+    if ((Ver $m.version) -lt (Ver $cur.version) -and -not $Force) { Say ('The gallery already has version ' + $cur.version + ', which is newer than this update (' + $m.version + '). Nothing to do.') 'Green'; exit 0 }
+    $need = Plan $m $root $appDir
+    if ($need.Count -eq 0) {
+        Say ('Already up to date (version ' + $m.version + ').') 'Green'
+        if (-not $Check -and (Ver $m.version) -ne (Ver $cur.version)) { Write-Json @{ version = $m.version; date = (Get-Date -Format 's'); from = $cur.version } (JP $root 'tools\update\installed.json') }
+        exit 0
+    }
+    Say ''
+    Say ('Version ' + $m.version + ' is available.') 'Cyan'
+    foreach ($l in @($m.notes)) { if ($l) { Say ('  - ' + $l) 'White' } }
+    Say ('Files to update: ' + (($need | ForEach-Object { $_.target }) -join ', ')) 'DarkGray'
+    if ($Check) { exit 0 }
+    if (-not (Ask 'Install it now?')) { Say 'Nothing was changed.'; exit 0 }
+    Fetch-Needed $pkg $need
+    Install $m $pkg.dir $need $root $appDir $cur.version
+    Say ''
+    Say ('Done! The gallery is now version ' + $m.version + '. (To undo: run "Update Gallery.bat" with -Undo, or double-click "Undo last update.bat" in tools\update.)') 'Green'
+    $start = Join-Path $root 'Start Gallery.bat'
+    if (-not $Yes -and (Test-Path -LiteralPath $start) -and (Ask 'Open the gallery now?')) { Start-Process -FilePath $start -WorkingDirectory $root }
+    exit 0
+} catch {
+    Say ''
+    Say ('Sorry, the update stopped: ' + $_.Exception.Message) 'Red'
+    exit 2
+}

@@ -1,0 +1,770 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Family Photos</title>
+<style>
+:root{--bg:#1c1e22;--panel:#24272c;--line:#363a41;--ink:#ebe8e1;--mute:#9d9c96;--acc:#8fb7c9;--star:#e8c26a;--serif:Georgia,"Times New Roman",serif}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 "Segoe UI",system-ui,sans-serif;display:flex}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#side{width:270px;flex:none;background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:18px 10px}
+#side h1{font:400 22px/1.2 var(--serif);margin:0 10px 18px}
+#side h2{font-size:14px;font-weight:600;color:var(--mute);margin:18px 10px 6px}
+#side summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--mute);margin:18px 10px 6px}
+.navrow{display:flex;align-items:stretch;gap:2px}
+.nav{display:flex;justify-content:space-between;gap:8px;flex:1 1 auto;min-width:0;text-align:left;padding:8px 10px;border-radius:6px;border-left:3px solid transparent}
+.nav>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav:hover{background:#2e3238}.nav.on{background:#2e3238;border-left-color:var(--acc)}
+.nav span:last-child{color:var(--mute);font-size:14px}
+.star{flex:none;width:30px;color:#6d7278;font-size:16px;border-radius:6px;line-height:1}
+.star:hover{background:#2e3238;color:var(--star)}
+.star.on{color:var(--star)}
+.hrt{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:16px;line-height:28px;text-align:center;opacity:0}
+.tile:hover .hrt,.hrt.on{opacity:1}.hrt.on{color:#ef6f7f}
+.btn.heart.on{border-color:#ef6f7f;color:#ef6f7f}
+.gbox{margin:2px 0}.gbox .navrow{margin-left:14px}
+.grow{display:flex;align-items:center;gap:2px;padding:2px 4px;border-radius:6px;color:var(--mute);font-size:14px;font-weight:600}
+.grow .gname{flex:1;cursor:pointer;padding:6px 4px}.grow button{width:26px;border-radius:5px;color:var(--mute)}.grow button:hover{background:#2e3238;color:var(--ink)}
+.navrow[draggable],.grow[draggable]{cursor:grab}.drag{opacity:.4}.over{outline:2px dashed var(--acc);outline-offset:-2px;border-radius:6px}#pend{height:28px}
+.note{color:var(--mute);font-size:12px;line-height:1.45;margin:8px 10px}
+.note code{color:var(--ink);font-size:11px}
+#main{flex:1;overflow:auto;padding:22px 26px}
+#head{margin-bottom:14px}#hrow{display:flex;align-items:center;gap:16px}#hav{width:72px;height:72px;border-radius:50%;background:#33373d no-repeat;flex:none}#hav[hidden]{display:none}#hav,[data-ini]{display:inline-flex;align-items:center;justify-content:center;color:#cfd3d8;font-weight:600;font-size:24px}.sav[data-ini]{font-size:10px}.av[data-ini]{font-size:20px}#hact{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}#hact:empty{display:none}
+.sav{display:inline-block;width:24px;height:24px;border-radius:50%;background:#33373d no-repeat;vertical-align:-7px;margin-right:9px}
+#grid.picking .tile{cursor:crosshair}#grid.picking .tile:hover{outline:3px solid var(--acc);outline-offset:-3px}#head h2{font:400 32px/1.15 var(--serif);margin:0}
+#sub{color:var(--mute);margin-top:4px}#desc{margin-top:6px;max-width:70ch}
+#menu{display:none;margin-bottom:12px;padding:8px 14px;border:1px solid var(--line);border-radius:6px}
+#tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 0 12px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+#tools label{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:13px}
+#tools select,#tools input{font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+#tools input[type=search]{min-width:180px}
+#msg{color:var(--mute);font-size:13px;flex:1 1 100%}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}
+.grp{grid-column:1/-1;font:400 21px/1.2 var(--serif);padding:22px 2px 6px;margin-top:2px;border-bottom:1px solid var(--line)}
+#grid>.grp:first-child{padding-top:0}
+.tile{position:relative;aspect-ratio:1;background:var(--panel);border-radius:4px;overflow:hidden;padding:0}
+.tile img{width:100%;height:100%;object-fit:cover;display:block}
+.tile:hover img{filter:brightness(1.12)}
+.pill{position:absolute;bottom:6px;background:rgba(0,0,0,.72);border-radius:10px;padding:1px 8px;font-size:13px}
+.pill.r{right:6px}.pill.l{left:6px}
+#empty{color:var(--mute);padding:40px 0}
+#lb{position:fixed;inset:0;background:#000;display:flex;z-index:5;color:#f2f2f2}
+#lb[hidden]{display:none}
+#view{position:relative;flex:1;min-width:0;overflow:hidden}
+#stage{position:absolute;inset:0;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none}
+#obj{position:relative;flex:none;line-height:0;transform-origin:50% 50%}
+#obj img{display:block;max-width:none;user-select:none;-webkit-user-drag:none}
+#obj.vid{position:absolute;inset:0;width:auto;height:auto;transform:none!important}
+#obj.vid>video{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+.vhost{position:absolute;inset:0;background:#000;line-height:1.4}
+/* overlays: fade out when the mouse is still, like Immich */
+.ov{transition:opacity .25s}
+#view.idle .ov{opacity:0;pointer-events:none}#view.idle{cursor:none}
+#top{position:absolute;left:0;right:0;top:0;z-index:3;display:flex;align-items:center;gap:6px;padding:8px 10px 26px;background:linear-gradient(rgba(0,0,0,.65),rgba(0,0,0,0))}
+#cap{flex:1;min-width:0;padding:0 6px;line-height:1.3;text-shadow:0 1px 3px #000}
+#cap b{display:block;font:400 18px var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cap div{color:#c9c9c9;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#count{color:#c9c9c9;font-size:13px;padding:0 8px;white-space:nowrap;text-shadow:0 1px 3px #000}
+.tb{display:flex;align-items:center;gap:2px;flex-wrap:wrap;justify-content:flex-end}
+.ib{width:40px;height:40px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#f2f2f2;text-decoration:none;flex:none}
+.ib:hover{background:rgba(255,255,255,.14)}.ib.on{color:var(--acc)}.ib svg{width:22px;height:22px;fill:currentColor;pointer-events:none}
+#ht.on{color:#ef6f7f}
+.tsep{width:1px;height:22px;background:rgba(255,255,255,.25);margin:0 4px}
+.arrow{position:absolute;top:50%;transform:translateY(-50%);width:52px;height:52px;border-radius:50%;z-index:2;color:#fff;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+.arrow svg{width:34px;height:34px;fill:currentColor}.arrow:hover{background:rgba(0,0,0,.6)}#prev{left:14px}#next{right:14px}
+.arrow[disabled]{display:none}
+#bot{position:absolute;left:0;right:0;bottom:0;z-index:3;display:flex;justify-content:center;padding:26px 10px 12px;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.6));pointer-events:none}
+#bot:empty,#bot.none{display:none}#vars{display:flex;gap:6px;pointer-events:auto}
+#view.isvid #bot{bottom:auto;top:62px;background:none;padding-top:0}
+.ch{width:54px;height:54px;padding:0;border:2px solid transparent;border-radius:5px;overflow:hidden;background:#222}
+.ch.on{border-color:var(--acc)}.ch img{width:100%;height:100%;object-fit:cover}
+/* face boxes */
+#faces{position:absolute;inset:0;pointer-events:none}
+#obj.nofaces #faces{visibility:hidden}
+#obj.nofaces.peek #faces{visibility:visible}#obj.nofaces.peek .fbox:not(.hl){visibility:hidden}
+.fbox{position:absolute;border:2px solid rgba(255,255,255,.9);border-radius:4px;box-shadow:0 0 0 1px rgba(0,0,0,.55),inset 0 0 0 1px rgba(0,0,0,.35)}
+.fbox.hl{border-color:var(--acc);box-shadow:0 0 0 2px rgba(0,0,0,.6),0 0 14px rgba(143,183,201,.8)}
+.flab{position:absolute;left:0;top:0;background:rgba(18,20,24,.88);color:#fff;font:600 12px/1.25 "Segoe UI",system-ui,sans-serif;padding:3px 7px;border-radius:4px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.fbox.hl .flab{background:var(--acc);color:#10181c}
+.fbox.unnamed{border-style:dashed;border-color:rgba(255,255,255,.6)}
+/* info panel (like Immich's detail panel) */
+#info{width:360px;flex:none;background:#16181b;border-left:1px solid #2b2e33;overflow:auto;padding:0 0 30px;line-height:1.45;font-size:14px}
+#info[hidden]{display:none}
+#info header{display:flex;align-items:center;gap:6px;padding:10px 10px 6px 18px;position:sticky;top:0;background:#16181b;z-index:1}
+#info header h3{flex:1;margin:0;font:600 16px "Segoe UI",system-ui,sans-serif}
+#info section{padding:12px 18px;border-top:1px solid #24272c}
+#info h4{margin:0 0 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);font-weight:600}
+.idesc{white-space:normal;word-wrap:break-word;color:#e6e6e6}.idesc.none{color:var(--mute);font-style:italic}
+#info a{color:var(--acc);text-decoration:none}#info a:hover{text-decoration:underline}
+.q{color:inherit;padding:0;text-align:left;border-bottom:1px dotted rgba(255,255,255,.35)}.q:hover{color:var(--acc);border-bottom-color:var(--acc)}
+.irow{display:flex;gap:14px;align-items:flex-start;margin:10px 0}.irow svg{width:22px;height:22px;flex:none;fill:#9d9c96;margin-top:2px}
+.irow .sm{color:var(--mute);font-size:13px}
+.ppl{display:flex;flex-wrap:wrap;gap:12px 8px}
+.per{position:relative;width:76px}.pav{width:100%;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;font-size:12.5px;line-height:1.25;padding:4px 2px;border-radius:8px}
+.setf{position:absolute;top:0;right:2px;width:26px;height:26px;border-radius:50%;background:#2b2e33;color:#ddd;display:flex;align-items:center;justify-content:center;opacity:0}.setf svg{width:16px;height:16px;fill:currentColor}.per:hover .setf,.setf:focus-visible{opacity:1}.setf:hover{color:var(--acc)}
+.per:hover .pav{background:#24272c}.per .av{width:60px;height:60px;border-radius:50%;background:#2b2e33 no-repeat;box-shadow:0 0 0 2px #2b2e33}
+.per:hover .av{box-shadow:0 0 0 2px var(--acc)}.per span{overflow:hidden;text-overflow:ellipsis;max-width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.chip{display:inline-block;margin:0 6px 6px 0;padding:3px 10px;border:1px solid #3a3e45;border-radius:14px;font-size:13px}.chip:hover{border-color:var(--acc);color:var(--acc)}
+.chap{display:flex;gap:10px;width:100%;text-align:left;padding:5px 6px;border-radius:6px}.chap:hover{background:#24272c}.chap b{color:var(--acc);font-weight:600;min-width:52px;font-variant-numeric:tabular-nums}
+#qclr{display:none}#qclr.on{display:inline-block}
+#bad{color:var(--ink);line-height:1.5;max-width:60ch;padding:30px;text-align:center;margin:auto}
+#lc{position:absolute;left:0;right:0;bottom:0;display:flex;gap:10px;align-items:center;padding:10px 16px;line-height:1.4;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.7))}#lc input{flex:1}#lc span{color:#ccc;min-width:96px;text-align:right}
+#obj.vid>#lv{width:100%;height:100%;object-fit:contain}
+@media(max-width:800px){#side{position:fixed;inset:0 25% 0 0;z-index:4;display:none;width:auto}#side.open{display:block}#menu{display:inline-block}#main{padding:14px}
+.arrow{width:42px;height:42px}#tools input[type=search]{min-width:120px;flex:1}#info{position:absolute;inset:auto 0 0 0;width:auto;max-height:60%;z-index:6;border-left:0;border-top:1px solid #2b2e33}.tsep{display:none}}
+@media(prefers-reduced-motion:no-preference){.tile img{transition:filter .15s}}
+</style></head><body>
+<nav id="side" aria-label="Albums"></nav>
+<main id="main"><button id="menu" class="btn">Albums</button>
+<div id="head"><div id="hrow"><span id="hav" hidden></span><h2 id="title"></h2></div><div id="sub"></div><div id="desc"></div><div id="hact"></div></div>
+<div id="tools">
+ <label>Sort<select id="sort">
+  <option value="new">Newest first</option><option value="old">Oldest first</option>
+  <option value="nameA">Name A–Z</option><option value="nameZ">Name Z–A</option></select></label>
+ <label>Breaks<select id="grp">
+  <option value="none">No breaks</option><option value="day">By day</option>
+  <option value="month">By month</option><option value="year">By year</option></select></label>
+ <label>Show<select id="typ">
+  <option value="all">Photos &amp; videos</option><option value="PHOTO">Photos only</option><option value="VIDEO">Videos only</option></select></label>
+ <button class="btn" id="stf" title="Only photos that contain a starred person">★ Starred only</button>
+ <button class="btn heart" id="htf" title="Only photos and stacks you marked with a heart">♥ Hearts only</button>
+ <input type="search" id="q" placeholder="Search… e.g. Grandma, date:2023-07, place:beach" title="Plain words search everything (names, descriptions, places, cameras, albums, tags, file names). Narrow with person:, date:, place:, camera:, album:, tag:, type:video, file:. Put quotes around values with spaces." aria-label="Search">
+ <button class="btn" id="qclr" title="Clear the search">&times; Clear search</button>
+ <button class="btn" id="exp" title="Copy every photo in the current view to a folder you choose">Export view…</button>
+ <span id="msg" role="status" aria-live="polite"></span>
+</div>
+<div id="grid"></div><div id="sent" style="height:1px"></div></main>
+<div id="lb" hidden role="dialog" aria-label="Photo viewer">
+ <div id="view">
+  <div id="stage"><div id="obj"></div></div>
+  <div class="ov" id="top">
+   <button class="ib" id="close" data-i="back" title="Close (Esc)" aria-label="Close"></button>
+   <div id="cap"></div><span id="count"></span>
+   <div class="tb">
+    <button class="ib" id="zo" data-i="zout" title="Zoom out  -" aria-label="Zoom out"></button><button class="ib" id="zr" data-i="fit" title="Fit to screen" aria-label="Fit to screen"></button><button class="ib" id="zi" data-i="zin" title="Zoom in  +" aria-label="Zoom in"></button>
+    <span class="tsep pt"></span>
+    <button class="ib" id="rl" data-i="rotl" title="Rotate left  [" aria-label="Rotate left"></button><button class="ib" id="rr" data-i="rotr" title="Rotate right  r" aria-label="Rotate right"></button><button class="ib" id="mf" data-i="flip" title="Mirror  m" aria-label="Mirror"></button><button class="ib" id="rx" data-i="reset" title="Reset rotation and zoom  0" aria-label="Reset"></button>
+    <span class="tsep pt"></span>
+    <button class="ib" id="fb" data-i="face" title="Show face boxes  f" aria-label="Face boxes"></button>
+    <button class="ib" id="ht" data-i="heart" title="Favorite  h" aria-label="Favorite"></button>
+    <button class="ib" id="sv" data-i="save" title="Save a copy  s" aria-label="Save a copy"></button>
+    <button class="ib" id="vlc" data-i="open" title="Play the original file in VLC" aria-label="Open in VLC"></button><a class="ib" id="orig" data-i="open" target="_blank" title="Open original" aria-label="Open original"></a>
+    <button class="ib" id="fs" data-i="fs" title="Full screen  F11" aria-label="Full screen"></button>
+    <button class="ib" id="inf" data-i="info" title="Info  i" aria-label="Info"></button>
+   </div>
+  </div>
+  <button class="arrow ov" id="prev" data-i="left" aria-label="Previous"></button><button class="arrow ov" id="next" data-i="right" aria-label="Next"></button>
+  <div class="ov" id="bot"><span id="vars"></span></div>
+ </div>
+ <aside id="info" hidden aria-label="Details"></aside>
+</div>
+<input type="file" id="lf" accept=".js,.json,text/javascript,application/json" hidden>
+<script src="gallery/site-config.js"></script>
+<script src="gallery/data.js"></script>
+<script src="gallery/favorites.js"></script>
+<script src="gallery/people.js"></script>
+<link rel="stylesheet" href="gallery/video-player.css">
+<script src="gallery/video-player.js"></script>
+<script>
+(function(){
+const CFG=window.SITE_CONFIG||{},PFX=CFG.storagePrefix||(function(){try{for(let i=0;i<localStorage.length;i++){const m=/^(.+)-gallery-v1$/.exec(localStorage.key(i)||'');if(m)return m[1]}}catch(e){}return 'gallery'})(),SITE=CFG.title||'Family Photos',M=window.MANIFEST,$=s=>document.querySelector(s);document.title=SITE;
+if(!M){$('#main').innerHTML='<p id="bad">The photo list (gallery/data.js) was not found. Keep this page in the same folder as the "gallery" and "library" folders.</p>';return}
+
+/* ---------- manifest ---------- */
+const A={},S={};
+M.assets.forEach(a=>A[a.id]=a);(M.stacks||[]).forEach(s=>S[s.id]=s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const U=p=>p?p.split('/').map(encodeURIComponent).join('/'):'';
+const day=a=>(a.takenAt||'').slice(0,10);
+const fmt=a=>{const d=day(a);return d?new Date(d+'T12:00:00').toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}):''};
+const dur=d=>{try{if(d==null||d==='')return '';
+ if(typeof d==='number'){let n=Math.round(d>86400?d/1000:d);const h=Math.floor(n/3600),m=Math.floor(n%3600/60),p=x=>String(x).padStart(2,'0');return(h?h+':'+p(m):m)+':'+p(n%60)}
+ if(typeof d!=='string')return '';
+ return d.split('.')[0].replace(/^0:(?=\d+:)/,'')}catch(e){return ''}};
+const thumb=a=>U(a.thumbnail||a.preview||(a.type==='VIDEO'?'':a.path));
+const PF=(window.PEOPLE&&window.PEOPLE.faces)||null,PBN=(window.PEOPLE&&window.PEOPLE.byName)||{};   /* gallery/people.js from immich_people.py */
+const names=a=>[...new Set((a.people||[]).map(p=>p&&p.name).concat(PF&&PF[a.id]?PF[a.id].map(f=>f.name):[]).filter(Boolean))];
+const hasStar=a=>names(a).some(n=>STARS.has(n));
+
+/* ---------- preferences (persisted) ---------- */
+const PKEY=PFX+'-gallery-v1',FKEY=PFX+'-stars-v1',XKEY=PFX+'-state-v2';
+const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
+const SERVER=location.protocol==='http:',NW=/\.(mkv|avi|wmv|mpe?g|mts|m2ts|ts|3gp|flv|vob|divx|asf)$/i;   /* SERVER = opened via Start Gallery or the app */
+if(SERVER)setInterval(()=>fetch('/api/ping').catch(()=>{}),15000);
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const PREF=Object.assign({sort:'new',grp:'month',typ:'all',star:false,heart:false,q:'',po:true,info:innerWidth>1100,faces:false},lsGet(PKEY)||{});
+const X=Object.assign({stars:lsGet(FKEY)||[],hearts:[],rot:{},groups:[],order:[],feat:{},fileStamp:0},lsGet(XKEY)||{});
+(function(){const f=window.FAVORITES;if(!f)return;   /* gallery/favorites.js: used when newer than this browser's copy */
+ if(Array.isArray(f)){f.forEach(n=>{if(X.stars.indexOf(n)<0)X.stars.push(n)});return}
+ if((f.stamp||0)>(X.fileStamp||0))Object.assign(X,{stars:f.stars||[],hearts:f.hearts||[],rot:f.rot||{},groups:f.groups||[],order:f.order||[],ind:f.ind,feat:f.feat||{},fileStamp:f.stamp})})();
+let STARS=new Set(X.stars);const HEARTS=new Set(X.hearts),ROT={},FLIP={};
+Object.keys(X.rot).forEach(id=>{ROT[id]=X.rot[id][0]||0;FLIP[id]=X.rot[id][1]||1});
+const saveP=()=>lsSet(PKEY,PREF);
+function payload(){X.stars=[...STARS];X.hearts=[...HEARTS];X.rot={};
+ Object.keys(Object.assign({},ROT,FLIP)).forEach(id=>{if(ROT[id]||(FLIP[id]&&FLIP[id]!==1))X.rot[id]=[ROT[id]||0,FLIP[id]||1]});
+ return{v:2,stars:X.stars,hearts:X.hearts,rot:X.rot,groups:X.groups,order:X.order,ind:X.ind,feat:X.feat||{}}}
+let unsaved=false;
+let sT=0;
+function postFav(){const st=Date.now();X.fileStamp=st;lsSet(XKEY,X);return fetch('/api/favorites',{method:'POST',body:'window.FAVORITES='+JSON.stringify(Object.assign(payload(),{stamp:st}))+';\n'})}
+const saveF=()=>{payload();lsSet(XKEY,X);if(SERVER){clearTimeout(sT);sT=setTimeout(()=>postFav().catch(()=>{}),500);return}unsaved=true;const b=document.getElementById('sfw');if(b)b.classList.add('on')};
+const hkey=a=>a.stack&&S[a.stack.id]?'s:'+a.stack.id:a.id,isHeart=a=>HEARTS.has(hkey(a));
+const xf=id=>{const r=ROT[id]||0,f=FLIP[id]||1;return(r||f<0)?'rotate('+r+'deg) scale('+f+',1)':''};
+const syncXf=id=>document.querySelectorAll('[data-xid="'+id+'"]').forEach(e=>e.style.transform=xf(id));
+const hrtHtml=a=>{const on=isHeart(a);return'<span class="hrt'+(on?' on':'')+'" data-h="'+hkey(a)+'" role="button" aria-label="Favorite">'+(on?'\u2665':'\u2661')+'</span>'};
+
+let srcRoot=null,dstDir=null;  /* folder handles (File System Access) */
+
+/* ---------- views ---------- */
+let views=[],vk='all';
+const V=k=>views.find(v=>v.key===k);
+function starCmp(p,q){const d=STARS.size?(STARS.has(p.name)?0:1)-(STARS.has(q.name)?0:1):0;return d||String(p.name).localeCompare(String(q.name),undefined,{numeric:true})}
+const oldest=v=>v.map(i=>day(A[i])).filter(Boolean).sort()[0]||'';
+function collapse(ids){const set=new Set(ids),seen=new Set(),out=[];
+ for(const id of ids){const s=A[id]&&A[id].stack;
+  if(!s||!S[s.id]){out.push({vars:[id],d:day(A[id])});continue}
+  if(seen.has(s.id))continue;seen.add(s.id);const st=S[s.id],mem=st.members.filter(m=>A[m]);
+  const pr=set.has(st.primary)?st.primary:(mem.find(m=>set.has(m))||id),v=[pr].concat(mem.filter(m=>m!==pr));
+  out.push({vars:v,d:oldest(v)})}
+ return out}
+function buildViews(){
+ views=[{name:'All photos',ids:M.assets.map(a=>a.id),g:'a',key:'all'},
+        {name:'\u2665 Favorites',ids:M.assets.filter(isHeart).map(a=>a.id),g:'h',key:'hfav',
+         desc:'Photos and stacks you marked with a heart. Click the heart on any thumbnail, or press H while viewing.'},
+        {name:'\u2605 Starred people',ids:M.assets.filter(hasStar).map(a=>a.id),g:'f',key:'fav',
+         desc:'Every photo that contains someone you starred. Star names in the People list below.'}];
+ M.albums.forEach((a,i)=>views.push({name:a.name,ids:a.assets,g:'b',key:'al:'+i,desc:a.description}));
+ M.people.slice().sort(starCmp).forEach(p=>views.push({name:p.name,ids:p.assets,g:'c',key:'p:'+p.name}));
+ views.forEach(v=>v.n=collapse(v.ids).length)}
+
+/* ---------- filter / sort / grouping ---------- */
+function ok(a){
+ if(PREF.typ!=='all'&&a.type!==PREF.typ)return false;
+ if(PREF.star&&!hasStar(a))return false;
+ if(PREF.heart&&!isHeart(a))return false;
+ const Q=parsedQ();if(Q.length&&!qmatch(a,Q))return false;
+ return true}
+/* search: plain words match anything (file, people, description, place, camera, albums, tags, date);
+   person:  date:2023-07  place:  camera:  album:  tag:  type:video  file:  narrow it down. Quote values with spaces. */
+const QKEYS=['person','date','place','camera','album','tag','type','file','text'];let QC={s:null,v:[]};
+function parsedQ(){const s=(PREF.q||'').trim();if(QC.s===s)return QC.v;const out=[],re=/(\w+):(?:"([^"]*)"?|(\S+))|"([^"]*)"?|(\S+)/g;let m;
+ while((m=re.exec(s))){const k=m[1]&&m[1].toLowerCase();
+  if(k&&QKEYS.indexOf(k)>=0)out.push({k,v:String(m[2]!=null?m[2]:m[3]||'').toLowerCase().trim()});
+  else out.push({k:'text',v:String(m[4]!=null?m[4]:m[0]).toLowerCase().trim()})}
+ QC={s,v:out.filter(t=>t.v)};return QC.v}
+function hay(a){if(a._h!=null)return a._h;const d=det(a);
+ return a._h=[a.file,names(a).join(' '),d.desc,d.city,d.state,d.country,d.make,d.model,d.lens,d.albums.join(' '),d.tags.join(' '),typeof a.albums==='string'?a.albums:'',day(a),a.type].filter(Boolean).join(' | ').toLowerCase()}
+function qmatch(a,Q){const d=det(a),lc=x=>String(x||'').toLowerCase(),inc=(x,v)=>lc(x).indexOf(v)>=0;
+ return Q.every(t=>{const v=t.v;switch(t.k){
+  case 'person':return names(a).some(n=>lc(n)===v)||names(a).some(n=>inc(n,v));
+  case 'date':return (day(a)||d.when.slice(0,10)).indexOf(v)===0;
+  case 'place':return [d.city,d.state,d.country].some(x=>inc(x,v));
+  case 'camera':return inc([d.make,d.model].join(' '),v);
+  case 'album':return d.albums.some(x=>inc(x,v));
+  case 'tag':return d.tags.some(x=>inc(x,v));
+  case 'type':return lc(a.type).indexOf(v)===0;
+  case 'file':return inc(a.file,v);
+  default:return hay(a).indexOf(v)>=0}})}
+function sortItems(its){const m=PREF.sort,f=it=>String(A[it.vars[0]].file);
+ if(m==='nameA'||m==='nameZ'){const d=m==='nameA'?1:-1;return its.slice().sort((x,y)=>d*f(x).localeCompare(f(y),undefined,{numeric:true}))}
+ const r=(x,y)=>y.d.localeCompare(x.d)||f(y).localeCompare(f(x),undefined,{numeric:true});
+ return m==='old'?its.slice().sort((x,y)=>-r(x,y)):its.slice().sort(r)}
+const grouped=()=>PREF.grp!=='none'&&PREF.sort!=='nameA'&&PREF.sort!=='nameZ';
+const gkey=d=>{if(!d)return '?';return PREF.grp==='day'?d:PREF.grp==='year'?d.slice(0,4):d.slice(0,7)};
+function glabel(d){if(!d)return 'Undated';
+ if(PREF.grp==='year')return d.slice(0,4);
+ const y=+d.slice(0,4),m=+d.slice(5,7)-1;
+ return PREF.grp==='day'
+  ?new Date(y,m,+d.slice(8,10)).toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'})
+  :new Date(y,m,1).toLocaleDateString(undefined,{month:'long',year:'numeric'})}
+
+/* ---------- sidebar ---------- */
+const starBtn=n=>{const on=STARS.has(n);
+ return '<button class="star'+(on?' on':'')+'" data-s="'+esc(n)+'" aria-pressed="'+on+'" title="'+(on?'Unstar ':'Star ')+esc(n)+'">'+(on?'\u2605':'\u2606')+'</button>'};
+function row(v,sk,tok){return '<div class="navrow"'+(tok?' draggable="true" data-t="'+esc(tok)+'"':'')+'><button class="nav'+(v.key===vk?' on':'')+'" data-k="'+esc(v.key)+'"><span>'+(v.g==='c'?avSpan('sav',v.name,24):'')+esc(v.name)+'</span><span>'+(v.n||0)+'</span></button>'+(sk?starBtn(sk):'')+'</div>'}
+function layout(){const all=new Set(M.people.map(p=>p.name)),inG=new Set(),seen=new Set(),out=[];
+ X.groups.forEach(g=>{g.people=g.people.filter(n=>all.has(n)&&!inG.has(n));g.people.forEach(n=>inG.add(n))});
+ X.order.forEach(t=>{if(seen.has(t))return;
+  if(t.slice(0,2)==='g:'){if(X.groups.some(g=>'g:'+g.id===t)){seen.add(t);out.push(t)}}
+  else if(all.has(t)&&!inG.has(t)){seen.add(t);out.push(t)}});
+ X.groups.forEach(g=>{if(!seen.has('g:'+g.id))out.push('g:'+g.id)});
+ M.people.slice().sort(starCmp).forEach(p=>{if(!inG.has(p.name)&&!seen.has(p.name))out.push(p.name)});
+ X.order=out;return out}
+function side(){
+ let h='<h1>'+esc(SITE)+'</h1>'+row(V('all'))+row(V('hfav'))+row(V('fav'))+'<h2>Albums</h2>';
+ views.forEach(v=>{if(v.g==='b')h+=row(v)});
+ if(views.some(v=>v.g==='c')){
+  const pv=n=>views.find(v=>v.g==='c'&&v.name===n),L=layout(),isG=t=>t.slice(0,2)==='g:';
+  h+='<details'+(PREF.po?' open':'')+'><summary>People</summary>';
+  L.filter(isG).forEach(t=>{const g=X.groups.find(x=>'g:'+x.id===t);
+   h+='<div class="gbox"><div class="grow" draggable="true" data-t="'+esc(t)+'"><button class="gtog" data-g="'+g.id+'" title="Open or close">'+(g.open===false?'\u25B8':'\u25BE')+'</button><span class="gname" data-g="'+g.id+'">'+esc(g.name)+'</span><button class="gren" data-g="'+g.id+'" title="Rename folder">\u270E</button><button class="gdel" data-g="'+g.id+'" title="Delete folder (people stay in your list)">\u00D7</button></div>';
+   if(g.open!==false)g.people.forEach(n=>{const v=pv(n);if(v)h+=row(v,n,n)});h+='</div>'});
+  h+='<div class="grow" data-t="ind" title="Drop a person here to take them out of a folder"><button class="gtog" data-g="ind" title="Open or close">'+(X.ind===false?'\u25B8':'\u25BE')+'</button><span class="gname" data-g="ind">Individuals</span></div>';
+  if(X.ind!==false)L.filter(t=>!isG(t)).forEach(t=>{const v=pv(t);if(v)h+=row(v,t,t)});
+  h+='</details><button class="btn sm" id="gadd">+ New folder</button>'}
+ h+='<p class="note">Drag a person onto a folder, or drag to reorder. Stars, hearts, rotations and folders live in this browser only. <b>Save favorites file</b> makes a full backup (<code>gallery/favorites.js</code>) that restores everything on another computer or after a rename.</p><button class="btn sm'+(unsaved?' on':'')+'" id="sfw">Save favorites file</button> <button class="btn sm" id="sld">Load favorites file…</button>';
+ $('#side').innerHTML=h;
+ const d=$('#side details');if(d)d.ontoggle=()=>{PREF.po=d.open;saveP()};
+ $('#sfw').onclick=writeStarFile;$('#sld').onclick=()=>$('#lf').click()}
+function place(tok,tg){if(tok===tg)return;const isG=t=>t&&t.slice(0,2)==='g:';
+ if(isG(tok)&&tg&&!isG(tg)){const g=X.groups.find(g=>g.people.indexOf(tg)>=0);if(g)tg='g:'+g.id}
+ X.order=X.order.filter(t=>t!==tok);X.groups.forEach(g=>g.people=g.people.filter(n=>n!==tok));
+ const ins=(arr,at)=>{const i=at==null?-1:arr.indexOf(at);arr.splice(i<0?arr.length:i,0,tok)};
+ if(!tg)ins(X.order,null);
+ else if(isG(tg)&&!isG(tok)){const g=X.groups.find(x=>'g:'+x.id===tg);g.open=true;g.people.push(tok)}
+ else{const g=X.groups.find(x=>x.people.indexOf(tg)>=0);ins(g?g.people:X.order,tg)}}
+let dragTok=null;const SD=$('#side');
+SD.addEventListener('dragstart',e=>{const r=e.target.closest('[data-t]');if(!r)return;dragTok=r.dataset.t;e.dataTransfer.setData('text/plain',dragTok);e.dataTransfer.effectAllowed='move';setTimeout(()=>r.classList.add('drag'))});
+SD.addEventListener('dragend',()=>{dragTok=null;SD.querySelectorAll('.over,.drag').forEach(x=>x.classList.remove('over','drag'))});
+SD.addEventListener('dragover',e=>{if(dragTok===null)return;const r=e.target.closest('[data-t],#pend');if(!r)return;e.preventDefault();SD.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));if(r.dataset.t!==dragTok)r.classList.add('over')});
+SD.addEventListener('drop',e=>{if(dragTok===null)return;const r=e.target.closest('[data-t],#pend');if(!r)return;e.preventDefault();{const tg=(r.id==='pend'||r.dataset.t==='ind')?null:r.dataset.t;if(!(tg===null&&dragTok.slice(0,2)==='g:'))place(dragTok,tg)}dragTok=null;saveF();side()});
+function toggleStar(n){
+ if(STARS.has(n))STARS.delete(n);else STARS.add(n);
+ saveF();buildViews();side();go(vk)}
+
+/* ---------- grid ---------- */
+let items=[],shown=0,lastG=null;
+function go(k){bad=0;badMsg='';
+ const v=V(k)||views[0];vk=v.key;
+ items=sortItems(collapse(v.ids.filter(id=>A[id]&&ok(A[id]))));
+ shown=0;lastG=null;
+ $('#title').textContent=v.name;$('#desc').textContent=v.desc||'';personHead(v);
+ const ys=items.map(it=>it.d.slice(0,4)).filter(Boolean).sort(),n=items.length;
+ $('#sub').textContent=n+(n===1?' photo or video':' photos and videos')+(ys.length?', '+(ys[0]===ys[ys.length-1]?ys[0]:ys[0]+' to '+ys[ys.length-1]):'');
+ $('#grid').innerHTML=n?'':'<div id="empty">'+(STARS.size||HEARTS.size||PREF.typ!=='all'||PREF.q||PREF.star||PREF.heart?'Nothing matches the current filters or search.':'Nothing in this album yet.')+'</div>';
+ more();$('#main').scrollTop=0;
+ document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.k===vk));
+ $('#side').classList.remove('open')}
+function more(){const end=Math.min(items.length,shown+240),f=document.createDocumentFragment();
+ for(let k=shown;k<end;k++){const it=items[k],a=A[it.vars[0]];
+  if(grouped()){const g=gkey(it.d);if(g!==lastG){lastG=g;const h=document.createElement('div');h.className='grp';h.textContent=glabel(it.d);f.appendChild(h)}}
+  const b=document.createElement('button');b.className='tile';b.dataset.k=k;b.title=a.file;
+  try{
+  b.innerHTML=(thumb(a)?'<img loading="lazy" alt="" onerror="this.remove()" data-xid="'+a.id+'"'+(xf(a.id)?' style="transform:'+xf(a.id)+'"':'')+' src="'+thumb(a)+'">':'')+hrtHtml(a)+(a.type==='VIDEO'?'<span class="pill l">&#9654; '+dur(a.duration)+'</span>':'')+(it.vars.length>1?'<span class="pill r">+'+(it.vars.length-1)+'</span>':'');
+  }catch(err){bad++;badMsg=badMsg||String(err&&err.message||err);console.error('Could not draw',a&&a.file,err);b.innerHTML='<span class="pill l" style="max-width:90%;overflow:hidden">'+esc(a&&a.file||'?')+'</span>'}
+  f.appendChild(b)}
+ shown=end;$('#grid').appendChild(f);
+ if(bad&&!$('#badnote')){const n=document.createElement('div');n.id='badnote';n.className='grp';n.style.color='#ef6f7f';n.textContent=bad+' item(s) could not be drawn fully ('+badMsg+'). Please tell whoever made this gallery.';$('#grid').prepend(n)}}
+let bad=0,badMsg='';
+new IntersectionObserver(e=>{if(e[0].isIntersecting&&shown<items.length)more()},{root:$('#main'),rootMargin:'600px'}).observe($('#sent'));
+$('#grid').onclick=e=>{if(PICK){const t=e.target.closest('.tile');if(t)pickFrom(+t.dataset.k);return}const h=e.target.closest('.hrt');if(h){e.stopPropagation();toggleHeartKey(h.dataset.h);return}const t=e.target.closest('.tile');if(t)openLB(+t.dataset.k)};
+$('#side').onclick=e=>{const s=e.target.closest('.star');if(s){toggleStar(s.dataset.s);return}
+ const gb=e.target.closest('[data-g]');
+ if(gb&&gb.dataset.g==='ind'){X.ind=X.ind===false;saveF();side();return}
+ if(gb){const G=X.groups.find(x=>x.id===gb.dataset.g);if(G){
+   if(gb.classList.contains('gren')){const n=prompt('Folder name',G.name);if(n&&n.trim())G.name=n.trim()}
+   else if(gb.classList.contains('gdel')){if(!confirm('Delete the folder "'+G.name+'"? The people in it stay in your list.'))return;X.groups=X.groups.filter(x=>x!==G);X.order=X.order.filter(t=>t!=='g:'+G.id)}
+   else G.open=G.open===false;saveF();side()}return}
+ if(e.target.id==='gadd'){const n=prompt('Name for the new folder');if(n&&n.trim()){X.groups.push({id:'g'+Date.now().toString(36),name:n.trim(),open:true,people:[]});saveF();side()}return}
+ const b=e.target.closest('.nav');if(b)go(b.dataset.k)};
+$('#menu').onclick=()=>$('#side').classList.toggle('open');
+
+/* ---------- toolbar ---------- */
+let mT;function msg(t,bad){const e=$('#msg');e.textContent=t;e.style.color=bad?'#e29b9b':'';clearTimeout(mT);mT=setTimeout(()=>{e.textContent='';e.style.color=''},9000)}
+function syncTools(){$('#sort').value=PREF.sort;$('#grp').value=PREF.grp;$('#typ').value=PREF.typ;$('#q').value=PREF.q;$('#qclr').classList.toggle('on',!!PREF.q);$('#stf').classList.toggle('on',!!PREF.star);$('#htf').classList.toggle('on',!!PREF.heart)}
+$('#sort').onchange=e=>{PREF.sort=e.target.value;saveP();go(vk)};
+$('#grp').onchange=e=>{PREF.grp=e.target.value;saveP();go(vk)};
+$('#typ').onchange=e=>{PREF.typ=e.target.value;saveP();go(vk)};
+$('#stf').onclick=()=>{PREF.star=!PREF.star;saveP();syncTools();go(vk)};
+$('#htf').onclick=()=>{PREF.heart=!PREF.heart;saveP();syncTools();go(vk)};
+let qT;$('#q').oninput=e=>{clearTimeout(qT);qT=setTimeout(()=>{PREF.q=e.target.value;saveP();syncTools();go(vk)},220)};
+$('#qclr').onclick=()=>{PREF.q='';saveP();syncTools();go(vk)};
+
+/* ---------- lightbox ---------- */
+const ICON={back:'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z',
+ zin:'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zm2.5-4h-2v2H9v-2H7V9h2V7h1v2h2v1z',
+ zout:'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zM7 9h5v1H7z',
+ fit:'M3 5v4h2V5h4V3H5c-1.1 0-2 .9-2 2zm2 10H3v4c0 1.1.9 2 2 2h4v-2H5v-4zm14 4h-4v2h4c1.1 0 2-.9 2-2v-4h-2v4zm0-16h-4v2h4v4h2V5c0-1.1-.9-2-2-2z',
+ rotl:'M7.11 8.53 5.7 7.11C4.8 8.27 4.24 9.61 4.07 11h2.02c.14-.87.49-1.72 1.02-2.47zM6.09 13H4.07c.17 1.39.72 2.73 1.62 3.89l1.41-1.42c-.52-.75-.87-1.59-1.01-2.47zm1.01 5.32c1.16.9 2.51 1.44 3.9 1.61V17.9c-.87-.15-1.71-.49-2.46-1.03L7.1 18.32zM13 4.07V1L8.45 5.55 13 10V6.09c2.84.48 5 2.94 5 5.91s-2.16 5.43-5 5.91v2.02c3.95-.49 7-3.85 7-7.93s-3.05-7.44-7-7.93z',
+ rotr:'M15.55 5.55 11 1v3.07C7.06 4.56 4 7.92 4 12s3.05 7.44 7 7.93v-2.02c-2.84-.48-5-2.94-5-5.91s2.16-5.43 5-5.91V10l4.55-4.45zM19.93 11a7.906 7.906 0 0 0-1.62-3.89l-1.42 1.42c.54.75.88 1.6 1.02 2.47h2.02zM13 17.9v2.02c1.39-.17 2.74-.71 3.9-1.61l-1.44-1.44c-.75.54-1.59.89-2.46 1.03zm3.89-2.42 1.42 1.41c.9-1.16 1.45-2.5 1.62-3.89h-2.02c-.14.87-.48 1.72-1.02 2.48z',
+ flip:'M15 21h2v-2h-2v2zm4-12h2V7h-2v2zM3 5v14c0 1.1.9 2 2 2h4v-2H5V5h4V3H5c-1.1 0-2 .9-2 2zm16-2v2h2c0-1.1-.9-2-2-2zm-8 20h2V1h-2v22zm8-6h2v-2h-2v2zM15 5h2V3h-2v2zm4 8h2v-2h-2v2zm0 8c1.1 0 2-.9 2-2h-2v2z',
+ reset:'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18z',
+ face:'M9 11.75a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zm6 0a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-.29.02-.58.05-.86 2.36-1.05 4.23-2.98 5.21-5.37a9.974 9.974 0 0 0 10.41 3.97c.21.71.33 1.47.33 2.26 0 4.41-3.59 8-8 8z',
+ heart:'M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z',
+ heartOn:'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z',
+ save:'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
+ open:'M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z',
+ vlc:'M8 5v14l11-7z',
+ fs:'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z',
+ fsx:'M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z',
+ info:'M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z',
+ left:'M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z',right:'M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
+ close:'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+ cal:'M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z',
+ img:'M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z',
+ cam:'M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z',
+ pin:'M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z',
+ vid:'M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z'};
+const svg=n=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+ICON[n]+'"/></svg>';
+document.querySelectorAll('[data-i]').forEach(b=>b.innerHTML=svg(b.dataset.i));
+
+let li=0,vi=0,z=1,tx=0,ty=0,rot=0,flip=1,VP=null,CHAPS=[];
+const curId=()=>items[li].vars[vi],cur=()=>A[curId()];
+/* Fit the photo to the whole viewing area (scales small previews UP too, so there is no wide black frame) */
+function fitImg(){const im=$('#obj img'),st=$('#stage');if(!im||!im.naturalWidth||!st.clientWidth)return;
+ const nw=+im.dataset.nw||im.naturalWidth,nh=+im.dataset.nh||im.naturalHeight;im.dataset.nw=nw;im.dataset.nh=nh;
+ const r=((rot%360)+360)%360,side=r===90||r===270,s=Math.min(st.clientWidth/(side?nh:nw),st.clientHeight/(side?nw:nh));
+ im.style.width=Math.round(nw*s)+'px';im.style.height=Math.round(nh*s)+'px';layoutFaces()}
+function T(){if($('#obj').classList.contains('vid'))return;const r=((rot%360)+360)%360;
+ $('#obj').style.transform='translate('+tx+'px,'+ty+'px) rotate('+r+'deg) scale('+(flip*z)+','+z+')';
+ /* keep name labels upright and readable when the photo is rotated or mirrored */
+ const lx=(flip<0?'scaleX(-1) ':'')+(r?'rotate('+(-r)+'deg)':'');document.querySelectorAll('#faces .flab').forEach(l=>l.style.transform=lx)}
+function refit(){fitImg();T()}
+function openLB(k){li=k;vi=0;$('#lb').hidden=false;document.body.style.overflow='hidden';$('#info').hidden=!PREF.info;$('#inf').classList.toggle('on',!!PREF.info);wake();show()}
+function live(a,o){
+ o.innerHTML='<video id="lv" autoplay playsinline></video><div id="lc"><button class="btn" id="lp">Pause</button><input id="ls" type="range" min="0" max="0" value="0" step="1"><span id="lt"></span></div>';
+ const v=$('#lv'),sl=$('#ls'),lt=$('#lt'),pth=encodeURIComponent(a.path);let base=0,D=0,dead=false;
+ const f=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0')};
+ const load=t=>{base=t;v.src='/live?path='+pth+'&t='+Math.floor(t);v.play().catch(()=>{})};
+ v.ontimeupdate=()=>{const c=base+v.currentTime;if(document.activeElement!==sl)sl.value=c;lt.textContent=f(c)+(D?' / '+f(D):'')};
+ sl.onchange=()=>load(+sl.value);
+ $('#lp').onclick=()=>v.paused?v.play():v.pause();v.onclick=()=>$('#lp').click();
+ const lab=t=>{const b=$('#lp');if(b)b.textContent=t};v.onplay=()=>lab('Pause');v.onpause=()=>lab('Play');
+ v.onerror=()=>{if(dead)return;dead=true;o.innerHTML='<div id="bad">This video could not be converted. Check that ffmpeg is in tools\\ffmpeg\\bin, or use <b>Open in VLC</b> above.</div>'};
+ fetch('/api/probe?path='+pth).then(r=>r.json()).then(j=>{D=j.duration||0;sl.max=Math.ceil(D)}).catch(()=>{});
+ o.seekTo=t=>load(t);load(0)}
+function vlcPlay(a){if(SERVER){fetch('/api/vlc?path='+encodeURIComponent(a.path)).then(r=>{if(r.ok)msg('Opening VLC...');else vlcList(a)}).catch(()=>vlcList(a));return}vlcList(a)}
+function vlcList(a){const base=location.href.split('#')[0].replace(/[^\/]*$/,'');
+ const name=String(a.file||'video').replace(/\.[^.]+$/,'').replace(/[\\\/:*?"<>|\r\n]/g,' ').trim()||'video';
+ dl(new Blob(['#EXTM3U\r\n#EXTINF:-1,'+name+'\r\n'+base+U(a.path)+'\r\n'],{type:'audio/x-mpegurl'}),name+'.m3u');
+ msg('Playlist downloaded. Open it from your downloads list and VLC will play the original video.')}
+function killVP(){if(VP){try{VP.destroy()}catch(e){console.error(e)}VP=null}}
+function closeLB(){killVP();$('#lb').hidden=true;$('#obj').innerHTML='';document.body.style.overflow='';if(heartDirty&&(PREF.heart||vk==='hfav'))go(vk);heartDirty=false}
+let tok=0,fullT=0;const WEB=/\.(jpe?g|png|gif|webp|avif|bmp)$/i;
+/* The viewer starts with Immich's ~1440px preview; swap in the real file (local, so fast) once you linger or zoom */
+function loadFull(im,a,t){if(t!==tok||im.dataset.full||!a.preview||!WEB.test(a.path))return;im.dataset.full='1';
+ const hi=new Image();hi.src=U(a.path);
+ hi.decode().then(()=>{if(t!==tok||!im.isConnected)return;im.src=hi.src}).catch(()=>{})}
+function fullLater(im,a){clearTimeout(fullT);const t=tok;fullT=setTimeout(()=>loadFull(im,a,t),300)}
+function fullNow(){const im=$('#obj img');if(im)loadFull(im,cur(),tok)}
+
+/* ---------- faces ---------- */
+function facesOf(a){const out=[],n=v=>typeof v==='number'?v:parseFloat(v);
+ const add=(name,f)=>{if(!f)return;const W=n(f.w!=null?f.w:f.imageWidth),H=n(f.h!=null?f.h:f.imageHeight),
+   x1=n(f.x1!=null?f.x1:f.boundingBoxX1),y1=n(f.y1!=null?f.y1:f.boundingBoxY1),x2=n(f.x2!=null?f.x2:f.boundingBoxX2),y2=n(f.y2!=null?f.y2:f.boundingBoxY2);
+  if(!(W>0&&H>0&&x2>x1&&y2>y1))return;
+  out.push({name:name||'',x:Math.max(0,x1/W),y:Math.max(0,y1/H),w:Math.min(1,(x2-x1)/W),h:Math.min(1,(y2-y1)/H),ar:W/H})};
+ if(PF&&PF[a.id]){PF[a.id].forEach(f=>add(f.name,f));if(out.length)return out}
+ (a.people||[]).forEach(p=>{if(p)(p.faces||[]).forEach(f=>add(p.name,f&&f.boundingBox?Object.assign({},f.boundingBox,f):f))});
+ (a.unassignedFaces||a.faces||[]).forEach(f=>add(f.name||(f.person&&f.person.name)||'',f));
+ if(!out.length&&!FWARN&&(a.people||[]).some(p=>p&&p.faces&&p.faces.length)){FWARN=1;console.warn('Face data found but not understood. First face looks like:',JSON.stringify(a.people.find(p=>p&&p.faces&&p.faces.length).faces[0]))}
+ return out}
+let FWARN=0;
+/* ---------- people pictures: your choice > Immich's picture (people.js) > the largest face we can find ---------- */
+let AVC={},PICK=null;const MP={};M.people.forEach(p=>{if(p&&p.name)MP[p.name]=p});
+function faceFor(name,id){const a=A[id];if(!a)return null;let b=null;facesOf(a).forEach(f=>{if(f.name===name&&(!b||f.w*f.h>b.w*b.h))b=f});return b}
+function bestFace(name){if(AVC[name]!==undefined)return AVC[name];const v=views.find(x=>x.g==='c'&&x.name===name);let best=null;
+ (v?v.ids:[]).forEach(id=>{const a=A[id];if(!a||a.type==='VIDEO'||!(a.thumbnail||a.preview))return;const f=faceFor(name,id);if(f&&(!best||f.w*f.h>best.f.w*best.f.h))best={a:id,f}});
+ return AVC[name]=best}
+const cssu=p=>"url('"+U(p).replace(/'/g,'%27')+"')";
+function cropStyle(a,f,S,big){const src=(big&&a.preview)||a.thumbnail||a.preview;if(!src)return '';
+ const k=1.5*Math.max(f.w,f.h/f.ar),Wp=S/k,Hp=Wp/f.ar,cx=(f.x+f.w/2)*Wp,cy=(f.y+f.h/2)*Hp;
+ return 'background-image:'+cssu(src)+';background-size:'+Wp.toFixed(1)+'px '+Hp.toFixed(1)+'px;background-position:'+(S/2-cx).toFixed(1)+'px '+(S/2-cy).toFixed(1)+'px'}
+function avStyle(name,S,big){const ft=X.feat&&X.feat[name];
+ if(ft&&A[ft.a]){const f=faceFor(name,ft.a);if(f)return cropStyle(A[ft.a],f,S,true)}
+ const p=PBN[name],mp=MP[name],th=(p&&p.thumb)||(mp&&mp.thumbnail);if(th)return 'background-image:'+cssu(th)+';background-size:cover;background-position:center';
+ const b=bestFace(name);return b?cropStyle(A[b.a],b.f,S,big):''}
+const ini=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
+function avSpan(cls,name,S,big){const st=avStyle(name,S,big);return '<span class="'+cls+'"'+(st?' style="'+st+'">':' data-ini>'+esc(ini(name)))+'</span>'}
+function setFeatured(name,id){X.feat=X.feat||{};if(id)X.feat[name]={a:id};else delete X.feat[name];saveF();side();if(V(vk)&&V(vk).g==='c')personHead(V(vk));renderInfo()}
+function personHead(v){const pv=v.g==='c',hav=$('#hav');hav.hidden=!pv;$('#hact').innerHTML='';if(!pv){stopPick();return}
+ {const st=avStyle(v.name,72,true);hav.style.cssText=st;hav.textContent=st?'':ini(v.name)}
+ $('#hact').innerHTML='<button class="btn sm" id="pfeat" style="margin:0">Select featured photo</button>'+(X.feat&&X.feat[v.name]?'<button class="btn sm" id="pfres" style="margin:0">'+(PBN[v.name]||(MP[v.name]&&MP[v.name].thumbnail)?'Use Immich picture':'Reset picture')+'</button>':'');
+ $('#pfeat').onclick=()=>{PICK=v.name;$('#grid').classList.add('picking');msg('Click a photo of '+v.name+' to use as their picture. Press Esc to cancel.')};
+ const r=$('#pfres');if(r)r.onclick=()=>setFeatured(v.name,null)}
+function stopPick(){PICK=null;$('#grid').classList.remove('picking')}
+function pickFrom(k){const it=items[k],name=PICK;if(!it)return;const id=it.vars.find(i=>faceFor(name,i));
+ if(!id){msg('No face of '+name+' was found in that photo. Try another one.',true);return}
+ stopPick();setFeatured(name,id);msg('Picture updated for '+name+'.')}
+addEventListener('keydown',e=>{if(PICK&&e.key==='Escape'&&$('#lb').hidden){stopPick();msg('')}});
+function drawFaces(a,o){const F=facesOf(a);const fc=document.createElement('div');fc.id='faces';
+ F.forEach(f=>{const d=document.createElement('div');d.className='fbox'+(f.name?'':' unnamed');d.dataset.n=f.name;
+  d.style.cssText='left:'+f.x*100+'%;top:'+f.y*100+'%;width:'+f.w*100+'%;height:'+f.h*100+'%';
+  if(f.name)d.innerHTML='<span class="flab">'+esc(f.name)+'</span>';fc.appendChild(d)});
+ o.appendChild(fc);return F.length}
+/* Put every name label next to its box where it covers no other label and no other face */
+function layoutFaces(){const fc=$('#faces');if(!fc)return;const W=fc.offsetWidth,H=fc.offsetHeight;if(!W||!H)return;
+ const ov=(p,q)=>Math.max(0,Math.min(p.l+p.w,q.l+q.w)-Math.max(p.l,q.l))*Math.max(0,Math.min(p.t+p.h,q.t+q.h)-Math.max(p.t,q.t));
+ const B=[...fc.children].map(el=>({el,l:el.offsetLeft,t:el.offsetTop,w:el.offsetWidth,h:el.offsetHeight}));
+ const placed=[];
+ B.slice().sort((p,q)=>p.t-q.t||p.l-q.l).forEach(b=>{const lab=b.el.querySelector('.flab');if(!lab)return;
+  const lw=lab.offsetWidth,lh=lab.offsetHeight,cx=b.l+b.w/2,g=3,C=[];
+  C.push([cx-lw/2,b.t-lh-g],[cx-lw/2,b.t+b.h+g],[b.l,b.t-lh-g],[b.l+b.w-lw,b.t-lh-g],[b.l,b.t+b.h+g],[b.l+b.w-lw,b.t+b.h+g],
+         [b.l-lw-g,b.t+b.h/2-lh/2],[b.l+b.w+g,b.t+b.h/2-lh/2],[cx-lw/2,b.t+b.h-lh-g],[cx-lw/2,b.t+g]);
+  for(let k=1;k<=5;k++)C.push([cx-lw/2,b.t-lh-g-k*(lh+g)],[cx-lw/2,b.t+b.h+g+k*(lh+g)]);
+  let best=null,bs=Infinity;
+  C.forEach(([x,y],i)=>{x=Math.max(0,Math.min(W-lw,x));const r={l:x,t:y,w:lw,h:lh};let s=i;
+   const out=Math.max(0,-y)+Math.max(0,y+lh-H);s+=out*lw*3;
+   placed.forEach(p=>s+=ov(r,p)*20);
+   B.forEach(o=>s+=ov(r,o)*(o===b?2:8));
+   if(s<bs){bs=s;best=r}});
+  placed.push(best);lab.style.left=(best.l-b.l-b.el.clientLeft)+'px';lab.style.top=(best.t-b.t-b.el.clientTop)+'px'})}
+function peekFace(name,on){const o=$('#obj');o.classList.toggle('peek',!!on);
+ o.querySelectorAll('.fbox').forEach(b=>b.classList.toggle('hl',!!on&&b.dataset.n===name))}
+
+/* ---------- asset details (reads whatever fields the exporter wrote) ---------- */
+const EX=a=>a.exifInfo||a.exif||{};
+const has=v=>v!=null&&v!==''&&!(typeof v==='number'&&isNaN(v));
+function pick(a,...ks){const e=EX(a);for(const k of ks){if(has(a[k]))return a[k];if(has(e[k]))return e[k]}return null}
+const ALB={};M.albums.forEach((al,i)=>(al.assets||[]).forEach(id=>(ALB[id]=ALB[id]||[]).push(i)));
+function det(a){if(a._d)return a._d;
+ const tg=pick(a,'tags'),tags=(Array.isArray(tg)?tg:tg?String(tg).split(/[,;]/):[]).map(t=>typeof t==='string'?t.trim():(t&&(t.value||t.name))).filter(Boolean);
+ return a._d={desc:String(pick(a,'description','caption')||'').trim(),
+  when:String(pick(a,'localDateTime','dateTimeOriginal','takenAt','fileCreatedAt')||''),tz:pick(a,'timeZone'),
+  make:pick(a,'make'),model:pick(a,'model'),lens:pick(a,'lensModel','lens'),
+  fn:pick(a,'fNumber','aperture'),exp:pick(a,'exposureTime','shutter'),iso:pick(a,'iso'),fl:pick(a,'focalLength'),
+  w:pick(a,'exifImageWidth','width'),h:pick(a,'exifImageHeight','height'),bytes:pick(a,'fileSizeInByte','file_size','original_size','immich_size','size'),
+  city:pick(a,'city'),state:pick(a,'state'),country:pick(a,'country'),lat:pick(a,'latitude','lat'),lon:pick(a,'longitude','lon','lng'),
+  tags,albums:(ALB[a.id]||[]).map(i=>M.albums[i].name)}}
+const human=n=>{n=+n;if(!(n>0))return '';const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<4){n/=1024;i++}return(i?n.toFixed(n<10?1:0):n)+' '+u[i]};
+const secs=d=>{if(typeof d==='number')return d>86400?d/1000:d;const m=/^(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(String(d||''));return m?+m[1]*3600+ +m[2]*60+ +m[3]:0};
+const hms=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0')};
+const TSR=/\b(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)\b/g;
+/* description -> HTML with clickable links and (for videos) clickable timestamps */
+function rich(s,vid){return String(s).split(/(https?:\/\/[^\s<>"]+)/).map((p,i)=>i%2
+  ?'<a href="'+esc(p)+'" target="_blank" rel="noopener">'+esc(p)+'</a>'
+  :esc(p).replace(TSR,(m,h,mm,ss)=>vid?'<a href="#" data-ts="'+((+h||0)*3600+ +mm*60+ +ss)+'">'+m+'</a>':m)).join('').replace(/\r?\n/g,'<br>')}
+/* chapters = description lines that start with a timestamp, e.g. "1:23 Cutting the cake" */
+function parseChapters(s){const out=[];String(s||'').split(/\r?\n/).forEach(l=>{
+  const m=/^\s*(?:[-*•]\s*)?[\[(]?((?:\d{1,2}:)?\d{1,2}:\d{2})[\])]?\s*(?:[-–—:|.]\s*)?(.*)$/.exec(l);
+  if(m){const p=m[1].split(':').map(Number),t=p.length===3?p[0]*3600+p[1]*60+p[2]:p[0]*60+p[1];out.push({t,title:m[2].trim()||hms(t)})}});
+ return out.sort((x,y)=>x.t-y.t)}
+
+/* ---------- search pass-through ---------- */
+const qv=s=>{s=String(s).replace(/"/g,'');return /\s/.test(s)?'"'+s+'"':s};
+function searchFor(t){closeLB();PREF.q=t;saveP();syncTools();go('all')}
+
+/* ---------- info panel ---------- */
+function infoHtml(a){const d=det(a),vid=a.type==='VIDEO',q=(k,v,label)=>'<button class="q" data-q="'+esc(k+':'+qv(v))+'" title="Search '+esc(k+': '+v)+'">'+esc(label||v)+'</button>';
+ let h='<header><h3>Info</h3><button class="ib" id="infx" title="Close info  i" aria-label="Close info">'+svg('close')+'</button></header>';
+ h+='<section><h4>Description</h4>'+(d.desc?'<div class="idesc">'+rich(d.desc,vid)+'</div>':'<div class="idesc none">No description</div>')+'</section>';
+ const ch=vid?(CHAPS.length?CHAPS:parseChapters(d.desc)):[];
+ if(ch.length)h+='<section><h4>Chapters</h4>'+ch.map(c=>'<button class="chap" data-ts="'+c.t+'"><b>'+hms(c.t)+'</b><span>'+esc(c.title)+'</span></button>').join('')+'</section>';
+ const F=facesOf(a),seen=new Set(),ppl=[];
+ F.forEach(f=>{if(f.name&&!seen.has(f.name)){seen.add(f.name);ppl.push(f)}});
+ names(a).forEach(n=>{if(!seen.has(n)){seen.add(n);ppl.push({name:n})}});
+ const unnamed=F.filter(f=>!f.name).length;
+ if(ppl.length||unnamed){h+='<section><h4>People</h4><div class="ppl">';
+  ppl.forEach(f=>{const cf=X.feat&&X.feat[f.name]&&X.feat[f.name].a===a.id;
+   h+='<div class="per" data-n="'+esc(f.name)+'"><button class="pav" data-q="'+esc('person:'+qv(f.name))+'" title="Search for '+esc(f.name)+'">'+avSpan('av',f.name,60,true)+'<span>'+esc(f.name)+'</span></button>'
+    +(f.w&&!cf?'<button class="setf" data-feat="'+esc(f.name)+'" title="Use this face as '+esc(f.name)+'\u2019s picture" aria-label="Use as picture">'+svg('img')+'</button>':'')+'</div>'});
+  h+='</div>'+(unnamed?'<div class="sm" style="color:var(--mute);margin-top:8px">'+unnamed+' face'+(unnamed>1?'s':'')+' without a name</div>':'')+'</section>'}
+ h+='<section><h4>Details</h4>';
+ const dy=day(a)||d.when.slice(0,10);
+ if(dy){const t=d.when.slice(11,16),dt=new Date(dy+'T12:00:00');
+  h+='<div class="irow">'+svg('cal')+'<div>'+q('date',dy,dt.toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}))
+   +'<div class="sm">'+dt.toLocaleDateString(undefined,{weekday:'long'})+(t?', '+esc(new Date('2000-01-01T'+t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})):'')+(d.tz?' '+esc(d.tz):'')
+   +' &middot; '+q('date',dy.slice(0,7),'month')+' &middot; '+q('date',dy.slice(0,4),'year')+'</div></div></div>'}
+ const im=$('#obj img'),w=d.w||(im&&im.dataset.nw&&!a.preview?im.dataset.nw:0),ht=d.h||(im&&im.dataset.nh&&!a.preview?im.dataset.nh:0);
+ const sz=[w&&ht?w+' × '+ht:'',w&&ht&&!vid?(w*ht/1e6).toFixed(1)+' MP':'',vid&&a.duration?hms(secs(a.duration)):'',human(d.bytes)].filter(Boolean).join(' &middot; ');
+ h+='<div class="irow">'+svg(vid?'vid':'img')+'<div style="min-width:0;word-break:break-all">'+q('file',a.file)+(sz?'<div class="sm">'+sz+'</div>':'')+'</div></div>';
+ if(d.make||d.model){const cam=[d.make,d.model].filter(Boolean).join(' ').replace(/^(\w+) \1 /i,'$1 ');
+  const ex=[d.fn?'ƒ/'+(+d.fn).toFixed(1).replace(/\.0$/,''):'',d.exp?(String(d.exp).indexOf('/')>=0||+d.exp>=1?d.exp:'1/'+Math.round(1/+d.exp))+' s':'',d.fl?(+d.fl).toFixed(1).replace(/\.0$/,'')+' mm':'',d.iso?'ISO '+d.iso:''].filter(Boolean).join(' &middot; ');
+  h+='<div class="irow">'+svg('cam')+'<div>'+q('camera',d.model||d.make,cam)+(d.lens?'<div class="sm">'+esc(d.lens)+'</div>':'')+(ex?'<div class="sm">'+ex+'</div>':'')+'</div></div>'}
+ if(d.city||d.state||d.country||has(d.lat)){
+  const parts=[d.city,d.state,d.country].filter(Boolean).map(p=>q('place',p)).join(', ');
+  h+='<div class="irow">'+svg('pin')+'<div>'+(parts||'Location')+(has(d.lat)&&has(d.lon)?'<div class="sm">'+(+d.lat).toFixed(5)+', '+(+d.lon).toFixed(5)+' &middot; <a href="https://www.openstreetmap.org/?mlat='+(+d.lat)+'&mlon='+(+d.lon)+'#map=15/'+(+d.lat)+'/'+(+d.lon)+'" target="_blank" rel="noopener">map</a></div>':'')+'</div></div>'}
+ h+='</section>';
+ const al=ALB[a.id]||[];
+ if(al.length)h+='<section><h4>In albums</h4>'+al.map(i=>'<button class="chip" data-al="'+i+'">'+esc(M.albums[i].name)+'</button>').join('')+'</section>';
+ if(d.tags.length)h+='<section><h4>Tags</h4>'+d.tags.map(t=>'<button class="chip" data-q="'+esc('tag:'+qv(t))+'">'+esc(t)+'</button>').join('')+'</section>';
+ const it=items[li];if(it&&it.vars.length>1)h+='<section><h4>Stack</h4><div class="sm" style="color:var(--mute)">'+(vi+1)+' of '+it.vars.length+' versions. Use the thumbnails at the bottom, or press ↑.</div></section>';
+ return h}
+function renderInfo(){if($('#lb').hidden||$('#info').hidden)return;$('#info').innerHTML=infoHtml(cur())}
+function toggleInfo(on){PREF.info=on==null?!PREF.info:!!on;saveP();$('#info').hidden=!PREF.info;$('#inf').classList.toggle('on',PREF.info);renderInfo();requestAnimationFrame(refit)}
+function seekVideo(t){if(VP&&VP.seek){VP.seek(t);return}const o=$('#obj');if(o.seekTo){o.seekTo(t);return}const v=o.querySelector('video');if(v){v.currentTime=t;v.play().catch(()=>{})}}
+$('#info').onclick=e=>{if(e.target.closest('#infx')){toggleInfo(false);return}
+ const sf=e.target.closest('[data-feat]');if(sf){setFeatured(sf.dataset.feat,curId());msg('Picture updated for '+sf.dataset.feat+'.');return}
+ const ts=e.target.closest('[data-ts]');if(ts){e.preventDefault();seekVideo(+ts.dataset.ts);return}
+ const qq=e.target.closest('[data-q]');if(qq){searchFor(qq.dataset.q);return}
+ const al=e.target.closest('[data-al]');if(al){closeLB();PREF.q='';saveP();syncTools();go('al:'+al.dataset.al)}};
+$('#info').onmouseover=e=>{const p=e.target.closest('.per');peekFace(p&&p.dataset.n,!!p)};
+$('#info').onmouseleave=()=>peekFace(null,false);
+
+/* ---------- show one item ---------- */
+function show(){tok++;killVP();CHAPS=[];const it=items[li],a=cur(),o=$('#obj'),vid=a.type==='VIDEO';
+ z=1;tx=ty=0;rot=ROT[a.id]||0;flip=FLIP[a.id]||1;o.innerHTML='';o.seekTo=null;o.style.transform='';
+ o.classList.toggle('vid',vid);$('#view').classList.toggle('isvid',vid);
+ let nf=0;
+ if(vid){
+  const nw=NW.test(a.path),guess=(nw&&!a.playback)?'gallery/playback/'+a.path.replace(/^library\//,'').replace(/\.[^.\/]+$/,'.mp4'):'',
+   src=U(a.playback||guess||a.path),fb=guess?U(a.path):'',pth=encodeURIComponent(a.path);
+  const fail=m=>{killVP();o.innerHTML='<div id="bad">'+(m?esc(m)+'<br><br>':'')+'Your browser cannot play this video format. Click <b>Open in VLC</b>, then open the small playlist file it downloads. If Windows asks which app to use, choose VLC and tick Always.<br><br><button class="btn" id="vlc2">Open in VLC</button><br><br>Or drag the file onto VLC. It is at:<br><b>'+esc(a.path)+'</b></div>';$('#vlc2').onclick=()=>vlcPlay(a)};
+  if(window.GalleryVideo&&GalleryVideo.mount){   /* gallery/video-player.js */
+   const c=document.createElement('div');c.className='vhost';o.appendChild(c);const myTok=tok;
+   try{VP=GalleryVideo.mount(c,{asset:a,src,fallbackSrc:fb,server:SERVER,preferLive:SERVER&&nw&&!a.playback,
+     liveUrl:t=>'/live?path='+pth+'&t='+Math.floor(t||0),probeUrl:'/api/probe?path='+pth,
+     description:det(a).desc,durationHint:secs(a.duration),
+     onError:m=>{if(myTok===tok)fail(m)},onChapters:l=>{if(myTok===tok){CHAPS=Array.isArray(l)?l:[];renderInfo()}}})}
+   catch(e){console.error('video player failed',e);VP=null;fail()}}
+  else if(SERVER&&nw&&!a.playback)live(a,o);
+  else{const v=document.createElement('video');v.controls=true;v.autoplay=true;let tried=false;v.src=src;
+   v.onerror=()=>{if(fb&&!tried){tried=true;v.src=fb;return}if(SERVER){o.innerHTML='';live(a,o);return}fail()};o.appendChild(v)}}
+ else{const im=new Image();im.draggable=false;im.alt=a.file;
+  im.onload=()=>{if(!im.dataset.nw){im.dataset.nw=im.naturalWidth;im.dataset.nh=im.naturalHeight}refit();if(PREF.info)renderInfo()};
+  im.src=U(a.preview||a.path);o.appendChild(im);fullLater(im,a);nf=drawFaces(a,o);T()}
+ const nm=names(a);
+ $('#cap').innerHTML='<b>'+esc(fmt(a)||a.file)+'</b><div>'+esc(a.file)+(nm.length?' &mdash; '+esc(nm.join(', ')):'')+'</div>';
+ $('#count').textContent=(li+1)+' of '+items.length;$('#orig').href=U(a.path);$('#vlc').style.display=vid?'':'none';$('#orig').style.display=vid?'none':'';$('#vlc').onclick=()=>vlcPlay(a);
+ ['zo','zr','zi','rl','rr','mf','rx'].forEach(i=>$('#'+i).style.display=vid?'none':'');
+ document.querySelectorAll('.tsep.pt').forEach(s=>s.style.display=vid?'none':'');
+ $('#fb').style.display=(!vid&&nf)?'':'none';
+ $('#prev').disabled=li<=0;$('#next').disabled=li>=items.length-1;
+ syncHearts();
+ $('#vars').innerHTML=it.vars.length>1?it.vars.map((id,j)=>'<button class="ch'+(j===vi?' on':'')+'" data-j="'+j+'" title="'+esc(A[id].file)+'"><img data-xid="'+id+'"'+(xf(id)?' style="transform:'+xf(id)+'"':'')+' src="'+thumb(A[id])+'" alt=""></button>').join(''):'';
+ $('#bot').classList.toggle('none',it.vars.length<2);
+ renderInfo();
+ [li-1,li+1].forEach(k=>{if(items[k]){const p=A[items[k].vars[0]];if(p.type!=='VIDEO')new Image().src=U(p.preview||p.path)}})}
+function step(d){const k=li+d;if(k<0||k>=items.length)return;li=k;vi=0;show()}
+function zoom(f,cx,cy){if(cur().type==='VIDEO')return;const r=$('#stage').getBoundingClientRect(),
+ mx=(cx==null?0:cx-r.left-r.width/2),my=(cy==null?0:cy-r.top-r.height/2),z2=Math.min(8,Math.max(1,z*f)),k=z2/z;
+ tx=mx-(mx-tx)*k;ty=my-(my-ty)*k;z=z2;if(z>1)fullNow();if(z===1)tx=ty=0;T()}
+function rotateBy(d){if(cur().type==='VIDEO')return;rot=((rot+d)%360+360)%360;ROT[curId()]=rot;saveF();syncXf(curId());refit()}
+function mirror(){if(cur().type==='VIDEO')return;flip*=-1;FLIP[curId()]=flip;saveF();syncXf(curId());T()}
+function resetXform(){if(cur().type==='VIDEO')return;rot=0;flip=1;delete ROT[curId()];delete FLIP[curId()];saveF();syncXf(curId());z=1;tx=ty=0;refit()}
+function toggleFS(){const d=document;if(d.fullscreenElement)d.exitFullscreen().catch(()=>{});else d.documentElement.requestFullscreen().catch(()=>{})}
+document.addEventListener('fullscreenchange',()=>{const b=$('#fs');b.innerHTML=svg(document.fullscreenElement?'fsx':'fs');setTimeout(refit,50)});
+$('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);$('#close').onclick=closeLB;
+$('#zi').onclick=()=>zoom(1.4);$('#zo').onclick=()=>zoom(1/1.4);$('#zr').onclick=()=>{z=1;tx=ty=0;T()};
+$('#rl').onclick=()=>rotateBy(-90);$('#rr').onclick=()=>rotateBy(90);$('#mf').onclick=mirror;$('#rx').onclick=resetXform;
+$('#fs').onclick=toggleFS;$('#inf').onclick=()=>toggleInfo();
+$('#fb').onclick=()=>{const o=$('#obj');o.classList.toggle('nofaces');PREF.faces=!o.classList.contains('nofaces');saveP();$('#fb').classList.toggle('on',PREF.faces);layoutFaces()};
+$('#obj').classList.toggle('nofaces',!PREF.faces);$('#fb').classList.toggle('on',!!PREF.faces);
+$('#vars').onclick=e=>{const b=e.target.closest('.ch');if(b){vi=+b.dataset.j;show()}};
+$('#stage').addEventListener('wheel',e=>{if(cur().type==='VIDEO')return;e.preventDefault();zoom(e.deltaY<0?1.2:1/1.2,e.clientX,e.clientY)},{passive:false});
+$('#stage').ondblclick=e=>{if(cur().type==='VIDEO')return;z>1?(z=1,tx=ty=0,T()):zoom(2.5,e.clientX,e.clientY)};
+let drag=null;
+$('#stage').onpointerdown=e=>{if(cur().type!=='VIDEO'&&z>1&&!e.target.closest('button')){drag={x:e.clientX-tx,y:e.clientY-ty};$('#stage').setPointerCapture(e.pointerId)}};
+$('#stage').onpointermove=e=>{if(drag){tx=e.clientX-drag.x;ty=e.clientY-drag.y;T()}};
+$('#stage').onpointerup=()=>{drag=null};
+/* toolbars fade out when the mouse rests, like Immich */
+let idleT=0;function wake(){const v=$('#view');v.classList.remove('idle');clearTimeout(idleT);
+ idleT=setTimeout(()=>{if(!v.querySelector('.ov:hover'))v.classList.add('idle')},2500)}
+$('#view').addEventListener('pointermove',wake);$('#view').addEventListener('pointerdown',wake);
+addEventListener('resize',()=>{if(!$('#lb').hidden)refit()});
+addEventListener('keydown',e=>{if($('#lb').hidden)return;const k=e.key;
+ if(e.target&&e.target.closest&&e.target.closest('input,select,textarea'))return;
+ wake();
+ if(VP&&VP.handleKey){let used=false;try{used=VP.handleKey(e)}catch(x){console.error(x)}if(used){e.preventDefault();return}}
+ if(k==='N'&&e.shiftKey){step(1);return}if(k==='P'&&e.shiftKey){step(-1);return}
+ if(k==='Escape')closeLB();else if(k==='ArrowRight')step(1);else if(k==='ArrowLeft')step(-1);
+ else if(k==='i'||k==='I')toggleInfo();
+ else if(cur().type==='VIDEO'){if(k==='h'||k==='H')toggleHeart(cur());return}
+ else if(k==='+'||k==='=')zoom(1.4);else if(k==='-')zoom(1/1.4);else if(k==='0')resetXform();
+ else if(k==='f'||k==='F'){if($('#fb').style.display!=='none')$('#fb').click()}
+ else if(k==='r')rotateBy(90);else if(k==='[')rotateBy(-90);else if(k===']')rotateBy(90);
+ else if(k==='m')mirror();else if(k==='s'||k==='S')saveCurrent();else if(k==='h'||k==='H')toggleHeart(cur());
+ else if(k==='ArrowUp'&&items[li].vars.length>1){vi=(vi+1)%items[li].vars.length;show()}});
+/* ---------- folders / Save as ---------- */
+const DB=(function(){let p;function open(){if(!p)p=new Promise((res,rej)=>{const r=indexedDB.open(PFX+'-gallery',1);
+ r.onupgradeneeded=()=>r.result.createObjectStore('h');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});return p}
+ return{set(k,v){return open().then(db=>new Promise((res,rej)=>{const t=db.transaction('h','readwrite');t.objectStore('h').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})).catch(()=>{})},
+  get(k){return open().then(db=>new Promise(res=>{const r=db.transaction('h','readonly').objectStore('h').get(k);r.onsuccess=()=>res(r.result||null);r.onerror=()=>res(null)})).catch(()=>null)}}})();
+async function perm(h,mode){if(!h)return false;
+ try{if(h.queryPermission&&(await h.queryPermission({mode}))==='granted')return true}catch(e){}
+ try{return h.requestPermission?await h.requestPermission({mode})==='granted':true}catch(e){return false}}
+const segsOf=p=>String(p).replace(/^\.\//,'').split('/').filter(Boolean);
+async function sourceFile(a){if(!srcRoot)throw new Error('nsrc');
+ let d=srcRoot;const s=segsOf(a.path);
+ for(let i=0;i<s.length-1;i++)d=await d.getDirectoryHandle(s[i]);
+ return d.getFileHandle(s[s.length-1])}
+async function ensureDest(){
+ if(!window.showDirectoryPicker)throw new Error('nofs');
+ if(!dstDir||!await perm(dstDir,'readwrite'))dstDir=await showDirectoryPicker({id:PFX+'-dst',mode:'readwrite'});
+ DB.set('dst',dstDir);return dstDir}
+async function connectSrc(){
+ if(!window.showDirectoryPicker)return false;
+ if(!srcRoot||!await perm(srcRoot,'read')){
+  msg('Choose the folder that contains the "gallery" and "library" folders.');
+  srcRoot=await showDirectoryPicker({id:PFX+'-src',mode:'read'});DB.set('src',srcRoot)}
+ return true}
+async function unique(dir,name){const i=name.lastIndexOf('.');
+ const base=i>0?name.slice(0,i):name,ext=i>0?name.slice(i):'';
+ for(let n=0;n<2000;n++){const cand=n?base+' ('+n+')'+ext:base+ext;
+  let exists=true;try{await dir.getFileHandle(cand)}catch(e){exists=false}
+  if(!exists)return dir.getFileHandle(cand,{create:true})}
+ throw new Error('too many files')}
+function canvasBlob(a,r,fl){return new Promise((res,rej)=>{const im=new Image();
+ im.onload=()=>{try{const w=im.naturalWidth,h=im.naturalHeight,rr=((r%360)+360)%360;
+  const c=document.createElement('canvas');if(rr===90||rr===270){c.width=h;c.height=w}else{c.width=w;c.height=h}
+  const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(rr*Math.PI/180);x.scale(fl,1);x.drawImage(im,-w/2,-h/2);
+  c.toBlob(b=>b?res(b):rej(new Error('encode')),'image/jpeg',.92)}catch(e){rej(new Error('browser blocked editing local files'))}};
+ im.onerror=()=>rej(new Error('image missing'));im.src=U(a.path)})}
+function dl(blob,name){const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),20000)}
+async function writeAsset(a,dir){
+ const s=segsOf(a.path);let base=s.pop();
+ const r=a.type==='VIDEO'?0:(ROT[a.id]||0),fl=a.type==='VIDEO'?1:(FLIP[a.id]||1);
+ let blob=null;
+ if(r||fl){blob=await canvasBlob(a,r,fl);base=base.replace(/\.[^.]+$/,'')+'.jpg'}
+ if(!blob){
+  if(a.type==='VIDEO'){if(!srcRoot)throw new Error('nsrc');blob=await (await sourceFile(a)).getFile()}
+  else{if(!srcRoot)throw new Error('nsrc');blob=await (await sourceFile(a)).getFile()}}
+ const fh=await unique(dir,base),w=await fh.createWritable();await w.write(blob);await w.close();
+ return fh.name}
+async function saveCurrent(){
+ const a=cur();
+ try{
+  if(!window.showDirectoryPicker){ // no folder API: normal browser download
+   const s=segsOf(a.path),n=s.pop();
+   if(a.type!=='VIDEO'&&(ROT[a.id]||FLIP[a.id]))dl(await canvasBlob(a,ROT[a.id]||0,FLIP[a.id]||1),n.replace(/\.[^.]+$/,'')+'.jpg');
+   else{const l=document.createElement('a');l.href=U(a.path);l.download=n;document.body.appendChild(l);l.click();l.remove()}
+   msg('Saved to your browser\u2019s download folder.');return}
+  if(!(ROT[a.id]||FLIP[a.id])&&!srcRoot&&!await connectSrc())return;
+  const dir=await ensureDest(),name=await writeAsset(a,dir);
+  msg('Saved \u201c'+name+'\u201d to '+dir.name)}
+ catch(e){msg(e&&e.message==='nsrc'?'Pick the folder holding gallery/ and library/ first.':'Save failed: '+(e&&e.message||e),true)}}
+$('#sv').onclick=saveCurrent;
+let exporting=false,cancelExp=false;
+$('#exp').onclick=async function(){
+ if(exporting){cancelExp=true;return}
+ try{
+  if(!window.showDirectoryPicker){msg('Export needs Chrome or Edge. \u201cSave copy\u201d still downloads single files.');return}
+  if(!srcRoot&&!await connectSrc())return;
+  const dir=await ensureDest();
+  exporting=true;cancelExp=false;$('#exp').textContent='Cancel';let okc=0,skip=0;
+  for(let i=0;i<items.length;i++){
+   if(cancelExp)break;
+   try{await writeAsset(A[items[i].vars[0]],dir);okc++}catch(e){skip++}
+   if(i%2===1){$('#exp').textContent='Cancel ('+okc+')';await new Promise(r=>setTimeout(r))}}
+  exporting=false;$('#exp').textContent='Export view\u2026';
+  msg(okc+' copied'+(skip?', '+skip+' skipped':'')+(cancelExp?' (stopped)':'')+' \u2192 '+dir.name)}
+ catch(e){exporting=false;$('#exp').textContent='Export view\u2026';
+  msg(e&&e.message==='nsrc'?'Pick the folder holding gallery/ and library/ first.':'Export failed: '+(e&&e.message||e),true)}}
+async function writeStarFile(){
+ if(SERVER){try{await postFav();msg('Saved to gallery/favorites.js (this also happens automatically).')}catch(e){msg('Could not save the favorites file.')}return}
+ const stamp=Date.now();X.fileStamp=stamp;saveF();
+ const P=payload(),info=P.stars.length+' starred people, '+P.hearts.length+' hearts, '+Object.keys(P.rot).length+' rotated photos, '+P.groups.length+' folders';
+ const done=()=>{unsaved=false;const b=$('#sfw');if(b)b.classList.remove('on')};
+ const body='window.FAVORITES='+JSON.stringify(Object.assign(payload(),{stamp}))+';\n',blob=new Blob([body],{type:'text/javascript'});
+ try{
+  if(window.showDirectoryPicker){   /* Chrome / Edge: write straight into gallery/ */
+   if(!srcRoot&&!await connectSrc())return;
+   const gd=await srcRoot.getDirectoryHandle('gallery',{create:true}),w=await(await gd.getFileHandle('favorites.js',{create:true})).createWritable();
+   await w.write(blob);await w.close();done();msg('Saved gallery/favorites.js ('+info+'). It loads automatically next time.');return}
+ }catch(e){if(e&&e.name==='AbortError')return}
+ dl(blob,'favorites.js');   /* Firefox / Safari: no folder access, so download it */
+ done();msg('Downloaded favorites.js ('+info+'). Move it into the "gallery" folder next to data.js, replacing the old one.')}
+$('#lf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const t=await f.text(),m=t.match(/=\s*([\s\S]*?);?\s*$/),o=JSON.parse(m?m[1]:t);
+  if(Array.isArray(o))o.forEach(n=>STARS.add(n));
+  else{STARS=new Set(o.stars||[]);HEARTS.clear();(o.hearts||[]).forEach(k=>HEARTS.add(k));
+   Object.keys(ROT).forEach(k=>delete ROT[k]);Object.keys(FLIP).forEach(k=>delete FLIP[k]);
+   Object.keys(o.rot||{}).forEach(id=>{ROT[id]=o.rot[id][0]||0;FLIP[id]=o.rot[id][1]||1});
+   X.groups=o.groups||[];X.order=o.order||[];X.ind=o.ind;X.feat=o.feat||{};AVC={};if(o.stamp)X.fileStamp=o.stamp}
+  saveF();unsaved=false;buildViews();side();go(vk);msg('Loaded favorites file: everything restored.')}
+ catch(err){msg('That file could not be read as a favorites file.')}}
+let heartDirty=false;
+function syncHearts(){document.querySelectorAll('.hrt').forEach(h=>{const on=HEARTS.has(h.dataset.h);h.classList.toggle('on',on);h.textContent=on?'\u2665':'\u2661'});
+ if(!$('#lb').hidden){const on=isHeart(cur());$('#ht').classList.toggle('on',on);$('#ht').innerHTML=svg(on?'heartOn':'heart')}}
+function toggleHeartKey(k){HEARTS.has(k)?HEARTS.delete(k):HEARTS.add(k);saveF();heartDirty=true;syncHearts();
+ const v=V('hfav');if(v){v.ids=M.assets.filter(isHeart).map(a=>a.id);v.n=collapse(v.ids).length;
+  const c=document.querySelector('.nav[data-k="hfav"] span:last-child');if(c)c.textContent=v.n}
+ if(vk==='hfav'&&$('#lb').hidden){heartDirty=false;go(vk)}}
+const toggleHeart=a=>toggleHeartKey(hkey(a));
+$('#ht').onclick=()=>toggleHeart(cur());
+DB.get('src').then(h=>{if(h)srcRoot=h});DB.get('dst').then(h=>{if(h)dstDir=h});
+
+/* ---------- start ---------- */
+buildViews();syncTools();side();go(vk);
+})();
+</script></body></html>

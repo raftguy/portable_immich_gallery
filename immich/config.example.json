@@ -1,0 +1,14 @@
+{
+  "server": "http://your-immich-server:2283",
+  "api_key": "PASTE-YOUR-API-KEY-HERE",
+  "parent_album": "",
+  "albums_csv": "albums.csv",
+  "album_sort": "modified",
+  "output_dir": "E:/Photos Gallery",
+  "work_dir": "_work",
+  "workers": 4,
+  "thumbnails": true,
+  "write_sidecars": true,
+  "include_stack_members": true,
+  "filename_stack_rule": true
+}

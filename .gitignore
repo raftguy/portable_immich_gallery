@@ -1,0 +1,19 @@
+# personal data and generated files: never commit
+config.json
+albums.csv
+_work/
+manifest.json
+gallery/data.js
+gallery/favorites.js
+gallery/people.js
+gallery/site-config.js
+library/
+*.part
+# builds
+build/
+dist/
+updater/dist/
+# private build inputs
+private/
+updater/private-payload.json
+__pycache__/

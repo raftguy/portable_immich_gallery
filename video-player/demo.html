@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Video player demo</title>
+<link rel="stylesheet" href="video-player.css">
+<style>
+:root{--acc:#8fb7c9}
+body{margin:0;background:#1c1e22;color:#ebe8e1;font:15px/1.45 "Segoe UI",system-ui,sans-serif;padding:20px}
+.wrap{max-width:1100px;margin:auto}
+#box{width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden}
+textarea{width:100%;height:120px;background:#24272c;color:inherit;border:1px solid #363a41;border-radius:6px;padding:8px;font:inherit}
+#desc{white-space:normal;background:#24272c;border:1px solid #363a41;border-radius:6px;padding:10px 12px;margin-top:10px}
+.row{display:flex;gap:12px;align-items:center;margin:12px 0;flex-wrap:wrap}
+button{font:inherit;background:#2e3238;color:inherit;border:1px solid #363a41;border-radius:6px;padding:6px 12px;cursor:pointer}
+kbd{background:#2e3238;border:1px solid #363a41;border-radius:4px;padding:0 5px;font-size:13px}
+</style></head><body><div class="wrap">
+<h2>Video player demo</h2>
+<p>Pick any video file from your computer. Paste a description with timestamps to get chapters, then press <b>Load</b>.</p>
+<div class="row"><input type="file" id="file" accept="video/*,.mkv,.mov"><button id="load">Load</button></div>
+<textarea id="text">Birthday party, summer 2019.
+0:00 Arriving
+0:15 Blowing out the candles
+0:40 Presents
+1:05 Games in the yard
+Grandma's toast starts at 0:52. More photos: https://example.com</textarea>
+<div class="row"></div>
+<div id="box"></div>
+<div id="desc"></div>
+<p>Keys: <kbd>Space</kbd>/<kbd>K</kbd> play, <kbd>J</kbd>/<kbd>L</kbd> 10s, <kbd>&larr;</kbd>/<kbd>&rarr;</kbd> 5s, <kbd>&uarr;</kbd>/<kbd>&darr;</kbd> volume,
+<kbd>M</kbd> mute, <kbd>F</kbd> full screen, <kbd>0</kbd>-<kbd>9</kbd> jump, <kbd>,</kbd>/<kbd>.</kbd> frame step while paused, <kbd>&lt;</kbd>/<kbd>&gt;</kbd> speed,
+<kbd>Ctrl</kbd>+<kbd>&larr;</kbd>/<kbd>&rarr;</kbd> previous/next chapter, <kbd>Home</kbd>/<kbd>End</kbd>.</p>
+</div>
+<script src="video-player.js"></script>
+<script>
+let p=null,url='';
+function load(){
+  const f=document.getElementById('file').files[0];
+  if(p)p.destroy();
+  if(url)URL.revokeObjectURL(url);
+  url=f?URL.createObjectURL(f):(new URLSearchParams(location.search).get('src')||'');
+  const text=document.getElementById('text').value;
+  p=GalleryVideo.mount(document.getElementById('box'),{src:url,description:text,title:f?f.name:'Sample',
+    asset:{id:'demo:'+(f?f.name+f.size:url)},
+    onError:m=>{document.getElementById('box').insertAdjacentHTML('beforeend','<p style="padding:20px">'+m+'</p>')}});
+  const d=document.getElementById('desc');d.innerHTML='';d.appendChild(p.descriptionFragment());
+}
+document.getElementById('load').onclick=load;
+addEventListener('keydown',e=>{if(p&&p.handleKey(e))e.preventDefault()});
+if(location.search)load();
+</script></body></html>

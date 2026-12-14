@@ -1,0 +1,2 @@
+# Web address of the online update folder (the folder that holds update.json). Lines starting with # are ignored.
+https://github.com/raftguy/portable_immich_gallery/releases/latest/download/
