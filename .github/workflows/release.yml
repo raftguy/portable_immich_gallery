@@ -1,9 +1,7 @@
-# Push a tag like v1.2.0 (or publish a release with a new v* tag on GitHub) to publish an update. Drives with the updater pick it up from
+# Publish a release on GitHub with a new tag like v1.2.0 to publish an update. Drives with the updater pick it up from
 # https://github.com/raftguy/portable_immich_gallery/releases/latest/download/
 name: release
 on:
-  push:
-    tags: ['v*']
   release:
     types: [published]
 permissions:

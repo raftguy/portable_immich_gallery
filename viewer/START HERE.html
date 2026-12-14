@@ -302,10 +302,10 @@ function side(){
   h+='<div class="grow" data-t="ind" title="Drop a person here to take them out of a folder"><button class="gtog" data-g="ind" title="Open or close">'+(X.ind===false?'\u25B8':'\u25BE')+'</button><span class="gname" data-g="ind">Individuals</span></div>';
   if(X.ind!==false)L.filter(t=>!isG(t)).forEach(t=>{const v=pv(t);if(v)h+=row(v,t,t)});
   h+='</details><button class="btn sm" id="gadd">+ New folder</button>'}
- h+='<p class="note">Drag a person onto a folder, or drag to reorder. Stars, hearts, rotations and folders live in this browser only. <b>Save favorites file</b> makes a full backup (<code>gallery/favorites.js</code>) that restores everything on another computer or after a rename.</p><button class="btn sm'+(unsaved?' on':'')+'" id="sfw">Save favorites file</button> <button class="btn sm" id="sld">Load favorites file…</button>';
+ h+='<p class="note">Drag a person onto a folder, or drag to reorder. Stars, hearts, rotations and folders live in this browser only. <b>Save favorites file</b> makes a full backup (<code>gallery/favorites.js</code>) that restores everything on another computer or after a rename.</p><button class="btn sm'+(unsaved?' on':'')+'" id="sfw">Save favorites file</button> <button class="btn sm" id="sld">Load favorites file…</button>'+(RFR?'<button class="btn sm" id="rfr" title="Update descriptions, people, places and other details from Immich (Ctrl+Shift+R in the app)">Refresh from Immich…</button>':'');
  $('#side').innerHTML=h;
  const d=$('#side details');if(d)d.ontoggle=()=>{PREF.po=d.open;saveP()};
- $('#sfw').onclick=writeStarFile;$('#sld').onclick=()=>$('#lf').click()}
+ $('#sfw').onclick=writeStarFile;if(RFR)$('#rfr').onclick=()=>window.open('/refresh','immich-refresh','width=920,height=760');$('#sld').onclick=()=>$('#lf').click()}
 function place(tok,tg){if(tok===tg)return;const isG=t=>t&&t.slice(0,2)==='g:';
  if(isG(tok)&&tg&&!isG(tg)){const g=X.groups.find(g=>g.people.indexOf(tg)>=0);if(g)tg='g:'+g.id}
  X.order=X.order.filter(t=>t!==tok);X.groups.forEach(g=>g.people=g.people.filter(n=>n!==tok));
@@ -765,6 +765,8 @@ $('#ht').onclick=()=>toggleHeart(cur());
 DB.get('src').then(h=>{if(h)srcRoot=h});DB.get('dst').then(h=>{if(h)dstDir=h});
 
 /* ---------- start ---------- */
+let RFR=false;   /* "Refresh from Immich" exists only when the app's server offers it */
+if(SERVER)fetch('/api/refresh/available').then(r=>{if(r.ok){RFR=true;side()}}).catch(()=>{});
 buildViews();syncTools();side();go(vk);
 })();
 </script></body></html>

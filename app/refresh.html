@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Refresh from Immich</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#1c1e22;--panel:#25282d;--line:#3a3e45;--text:#e8e9eb;--dim:#9aa0a8;--acc:#4f8cff;--ok:#3fb27f;--warn:#e0a43a;--bad:#e06464}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif}
+main{max-width:860px;margin:0 auto;padding:22px 26px 30px}h1{font-size:20px;margin:0 0 2px}.sub{color:var(--dim);margin:0 0 16px}
+fieldset{border:1px solid var(--line);border-radius:10px;background:var(--panel);margin:0 0 14px;padding:12px 16px}
+legend{padding:0 6px;color:var(--dim);font-size:12.5px;text-transform:uppercase;letter-spacing:.04em}
+label.ck{display:flex;gap:10px;align-items:flex-start;padding:5px 0;cursor:pointer}label.ck input{margin-top:3px;width:16px;height:16px;accent-color:var(--acc)}
+label.ck small{display:block;color:var(--dim)}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.row label{min-width:110px;color:var(--dim)}input[type=text],input[type=password]{flex:1;min-width:220px;background:#16181b;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px 10px;font:inherit}
+button{background:#33373e;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px 14px;font:inherit;cursor:pointer}button:hover{background:#3c4048}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.pri:hover{filter:brightness(1.1)}button:disabled{opacity:.5;cursor:default}
+.bar{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:6px}.note{color:var(--dim);font-size:12.5px}
+#conn{font-size:13px}.good{color:var(--ok)}.badc{color:var(--bad)}.warnc{color:var(--warn)}
+#run{display:none}.prog{height:10px;background:#16181b;border-radius:6px;overflow:hidden;border:1px solid var(--line)}.prog>div{height:100%;width:0;background:var(--acc);transition:width .2s}
+#plabel{margin:8px 0 4px;color:var(--dim)}pre{background:#16181b;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:220px;overflow:auto;white-space:pre-wrap;font:12.5px/1.45 Consolas,monospace;margin:10px 0}
+#confirm{display:none;border:1px solid var(--warn);border-radius:10px;padding:12px 16px;margin:12px 0;background:#2d2a22}
+ul{margin:6px 0;padding-left:20px}details summary{cursor:pointer;color:var(--dim)}
+</style></head><body><main>
+<section id="setup">
+ <h1>Refresh from Immich</h1>
+ <p class="sub" id="where">Updates this gallery with the latest information from your Immich server. Nothing on the server is changed.</p>
+
+ <fieldset><legend>Immich server</legend>
+  <div class="row"><label for="server">Address</label><input type="text" id="server" placeholder="http://192.168.1.10:2283"></div>
+  <div class="row"><label for="key">API key</label><input type="password" id="key" autocomplete="off" placeholder="Paste the API key from Immich (Account Settings → API Keys)"></div>
+  <div class="row"><label></label><label class="ck" style="padding:0"><input type="checkbox" id="remember"> Remember the key on this computer</label>
+   <button id="test">Test connection</button> <span id="conn"></span></div>
+  <details><summary>Advanced</summary>
+   <div class="row"><label for="parent">Parent album</label><input type="text" id="parent" placeholder="optional: only add new items that are also in this album"></div>
+   <div class="row"><label></label><button id="forget">Forget the saved key</button></div>
+  </details>
+ </fieldset>
+
+ <fieldset><legend>Information · quick, a few MB at most</legend><div id="g-info"></div></fieldset>
+ <fieldset><legend>Photos and videos · can be many GB</legend><div id="g-media"></div>
+  <p class="note">Files already on the drive are never replaced, moved or deleted, and nothing is added twice. You'll see the download size and can say no before anything downloads.</p></fieldset>
+
+ <label class="ck"><input type="checkbox" id="dry"> <span>Preview only<small>Show what would change, write nothing</small></span></label>
+ <div class="bar"><div><button id="infoOnly">Info only</button> <button id="all">Everything</button></div>
+  <div><button id="close1">Close</button> <button class="pri" id="start">Start</button></div></div>
+ <p class="note" id="err"></p>
+</section>
+
+<section id="run">
+ <h1 id="rtitle">Refreshing…</h1>
+ <div id="plabel">Starting</div><div class="prog"><div id="pbar"></div></div>
+ <div id="confirm"><b id="ctext"></b><p class="note" id="cfree"></p><button class="pri" id="cyes">Download</button> <button id="cno">Skip downloads, keep the info</button></div>
+ <div id="sum"></div>
+ <pre id="log"></pre>
+ <div class="bar"><span class="note" id="rnote"></span><div><button id="cancel">Stop</button> <button id="again" style="display:none">Back</button> <button class="pri" id="done" style="display:none">Close and reload gallery</button></div></div>
+</section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const LABELS={info:['Descriptions, dates, favorites, camera details and locations'],people:['People and face boxes'],
+ pictures:['People pictures','Small, about 10 KB each'],albums:['Albums','Names, descriptions and which photos are in each album'],tags:['Tags'],
+ new:['Download photos and videos added to your albums','Only items added since the last export'],missing:['Re-download originals that are missing from the drive'],
+ thumbs:['Fill in missing thumbnails and previews'],verify:['Check existing originals against Immich checksums','Slow: reads every file. Changes nothing, only reports']};
+const post=(u,b)=>fetch('/api/refresh/'+u,{method:'POST',headers:{'Content-Type':'application/json','X-Gallery':'1'},body:JSON.stringify(b||{})}).then(r=>r.json());
+let INFO=null,timer=null;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function opts(){const o={};for(const k in INFO.options)o[k]=$('#o-'+k).checked;return o}
+function setGroup(info,media){for(const k in INFO.options)$('#o-'+k).checked=INFO.options[k][0]==='info'?info:media}
+async function init(){
+ INFO=await fetch('/api/refresh/available').then(r=>r.json());
+ for(const k in INFO.options){const [g,def]=INFO.options[k],[t,s]=LABELS[k]||[k];
+  $('#g-'+g).insertAdjacentHTML('beforeend',`<label class="ck"><input type="checkbox" id="o-${k}" ${def?'checked':''}><span>${esc(t)}${s?'<small>'+esc(s)+'</small>':''}</span></label>`)}
+ $('#server').value=INFO.server;$('#parent').value=INFO.parentAlbum;
+ if(INFO.hasSavedKey){$('#key').placeholder='Saved key will be used (paste a new one to replace it)';$('#remember').checked=true}
+ $('#where').textContent=`Updates this gallery (${INFO.items.toLocaleString()} items) with the latest information from your Immich server. Nothing on the server is changed.`;
+ if(!INFO.items)$('#err').innerHTML='<span class="badc">No manifest.json or gallery/data.js was found next to START HERE.html.</span>';
+}
+$('#infoOnly').onclick=()=>setGroup(true,false);$('#all').onclick=()=>setGroup(true,true);
+$('#close1').onclick=()=>window.close();
+$('#forget').onclick=async()=>{await post('forget');$('#key').placeholder='Paste the API key from Immich (Account Settings → API Keys)';$('#remember').checked=false;$('#conn').textContent='Saved key removed.'};
+$('#test').onclick=async()=>{$('#conn').textContent='Testing…';$('#conn').className='';
+ const r=await post('test',{server:$('#server').value.trim(),key:$('#key').value.trim()});
+ $('#conn').textContent=r.ok?'Connected to Immich '+r.version:r.error;$('#conn').className=r.ok?'good':'badc'};
+$('#start').onclick=async()=>{
+ const o=opts();if(!Object.values(o).some(Boolean)){$('#err').textContent='Tick at least one box.';return}
+ const r=await post('start',{server:$('#server').value.trim(),key:$('#key').value.trim(),remember:$('#remember').checked,parentAlbum:$('#parent').value.trim(),options:o,dryRun:$('#dry').checked});
+ if(!r.ok){$('#err').innerHTML='<span class="badc">'+esc(r.error||'Could not start')+'</span>';return}
+ $('#setup').style.display='none';$('#run').style.display='block';$('#rtitle').textContent=$('#dry').checked?'Previewing…':'Refreshing…';
+ $('#cancel').style.display='';$('#done').style.display='none';$('#again').style.display='none';$('#sum').innerHTML='';poll()};
+$('#cancel').onclick=()=>post('cancel');
+$('#cyes').onclick=()=>post('confirm',{go:true});$('#cno').onclick=()=>post('confirm',{go:false});
+$('#again').onclick=()=>{$('#run').style.display='none';$('#setup').style.display='block'};
+$('#done').onclick=()=>{try{if(window.opener&&!window.opener.closed)window.opener.location.reload()}catch(e){}window.close()};
+async function poll(){clearTimeout(timer);const s=await fetch('/api/refresh/status').then(r=>r.json()).catch(()=>null);
+ if(s){const p=s.progress;$('#plabel').textContent=p?(p.label+(p.total?`: ${p.done.toLocaleString()} of ${p.total.toLocaleString()}`:'…')):'Starting…';
+  $('#pbar').style.width=p&&p.total?(100*p.done/p.total)+'%':'0';
+  const lg=$('#log'),atEnd=lg.scrollTop+lg.clientHeight>=lg.scrollHeight-5;lg.textContent=(s.log||[]).join('\n');if(atEnd)lg.scrollTop=lg.scrollHeight;
+  if(s.state==='confirm'&&s.confirm){const c=s.confirm;$('#confirm').style.display='block';
+   $('#ctext').textContent=`Download ${c.count} file(s) (${c.newCount} new, ${c.missCount} missing), about ${c.bytesText}?`;
+   $('#cfree').innerHTML=c.freeText?(c.tooBig?'<span class="badc">Not enough space: only '+c.freeText+' free on the drive.</span>':c.freeText+' free on the drive.'):''}
+  else $('#confirm').style.display='none';
+  if(s.state==='done'||s.state==='error'){$('#pbar').style.width='100%';$('#plabel').textContent=s.state==='done'?'Done':'Stopped';$('#cancel').style.display='none';
+   const dry=$('#dry').checked;
+   $('#rtitle').textContent=s.state==='error'?'Refresh stopped':dry?'Preview finished':'Refresh finished';
+   let h='';if(s.error)h+=`<p class="badc">${esc(s.error)}</p>`;
+   if(s.summary&&s.summary.length)h+='<ul>'+s.summary.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';
+   if(s.report&&s.report.length)h+='<ul>'+s.report.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';
+   if(s.warnings&&s.warnings.length)h+='<p class="warnc">Notes</p><ul>'+s.warnings.map(x=>'<li class="warnc">'+esc(x)+'</li>').join('')+'</ul>';
+   $('#sum').innerHTML=h;$('#rnote').textContent=s.state==='done'&&!dry?'A summary was added to gallery/refresh-log.txt.':'';
+   $('#again').style.display='';if(s.state==='done'&&!dry)$('#done').style.display='';return}}
+ timer=setTimeout(poll,400)}
+init();
+</script></body></html>

@@ -569,6 +569,37 @@ def parallel(fn, items, workers, label):
     return res
 
 
+def find_gallery(explicit, cfg, cfg_path):
+    """The gallery folder = the one holding START HERE.html (and manifest.json).
+    Tries --out, then output_dir from config.json, then the folders above and
+    beside this script, so it works from the tools folder on the USB drive too."""
+    if explicit:
+        return Path(explicit)
+    starts = []
+    if cfg.get("output_dir"):
+        starts.append(Path(cfg["output_dir"]))
+    starts += [HERE, cfg_path.resolve().parent, Path.cwd()]
+    for s in starts:
+        d = s.resolve() if s.exists() else s
+        for _ in range(6):
+            if (d / "START HERE.html").exists() and ((d / "manifest.json").exists()
+                                                     or (d / "gallery" / "data.js").exists()):
+                return d
+            for sub in ("Gallery", "gallery-root"):
+                if (d / sub / "START HERE.html").exists():
+                    return d / sub
+            if d.parent == d:
+                break
+            d = d.parent
+    return Path(cfg.get("output_dir") or ".")
+
+
+def manifest_from_datajs(p):
+    s = Path(p).read_text(encoding="utf-8-sig")
+    i = s.find("=", s.find("window.MANIFEST"))
+    return json.loads(s[i + 1:].strip().rstrip(";").strip())
+
+
 def main():
     ap = argparse.ArgumentParser(description="Refresh gallery info from Immich (read-only).")
     ap.add_argument("--config", default=str(HERE / "config.json"))
@@ -592,7 +623,7 @@ def main():
         sys.exit("No API key: set IMMICH_API_KEY or put api_key in config.json")
     if not cfg.get("server"):
         sys.exit("config.json has no 'server'")
-    out = Path(args.out or cfg.get("output_dir") or ".")
+    out = find_gallery(args.out, cfg, cfg_path)
     work = Path(cfg.get("work_dir") or "_work")
     if not work.is_absolute():
         work = cfg_path.resolve().parent / work
@@ -606,10 +637,15 @@ def main():
     else:
         cands = [out / "manifest.json", work / "manifest.json"]
         targets = [p for p in cands if p.exists()]
+        if not targets and (out / "gallery" / "data.js").exists():
+            primary = out / "manifest.json"       # rebuilt from data.js, saved next to START HERE.html
+            jdump_atomic(manifest_from_datajs(out / "gallery" / "data.js"), primary) if not args.dry_run else None
+            targets = [primary]
         if not targets:
-            sys.exit(f"No manifest.json in {out} or {work}. Run the exporter first.")
+            sys.exit(f"No manifest.json found. Looked in {out} and {work}.\n"
+                     "Use --out \"E:\\Gallery\" (the folder with START HERE.html).")
         primary = targets[0]
-    mf = jload(primary)
+    mf = jload(primary) if primary.exists() else manifest_from_datajs(out / "gallery" / "data.js")
     if not mf or not mf.get("assets"):
         sys.exit(f"{primary} has no assets.")
     mf.setdefault("albums", [])

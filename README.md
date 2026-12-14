@@ -49,13 +49,9 @@ Later, use `immich/Refresh from Immich.bat` to bring over new descriptions, peop
 
 ## Releasing an update
 
-Edit `updater/payload.json` (version and notes), commit, then push a tag:
+Edit `updater/payload.json` (version and notes) and push. Then on GitHub open **Releases > Draft a new release**, type a new tag such as `v1.2.0`, and click **Publish release**.
 
-```
-git tag v1.2.0 && git push origin v1.2.0
-```
-
-The `release` workflow packs `app/` into `app.asar`, builds the update, and attaches it to a GitHub release. Drives that have the updater pick it up with **Update Gallery.bat**. Only files that changed are downloaded. People without internet can be sent the `gallery-update-<version>.zip` from the release instead.
+The `release` workflow packs `app/` into `app.asar`, builds the update, and attaches it to the release. Drives that have the updater pick it up with **Update Gallery.bat**. Only files that changed are downloaded. People without internet can be sent the `gallery-update-<version>.zip` from the release instead.
 
 ## License
 

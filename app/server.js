@@ -1,6 +1,7 @@
 'use strict';
 /* Family Gallery local server (Node built-ins only). Serves the gallery folder and converts videos LIVE with ffmpeg
-   when the browser cannot play them. Nothing is written except gallery/favorites.js. */
+   when the browser cannot play them. Nothing is written except gallery/favorites.js, and what
+   Refresh from Immich (refresh.js) writes when the user starts it. */
 const http = require('http'), fs = require('fs'), path = require('path'), cp = require('child_process');
 const MIME = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json','.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.gif':'image/gif','.webp':'image/webp','.avif':'image/avif','.bmp':'image/bmp','.mp4':'video/mp4','.m4v':'video/mp4','.mov':'video/quicktime','.webm':'video/webm','.mkv':'video/x-matroska','.xmp':'text/plain','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.ico':'image/x-icon','.txt':'text/plain; charset=utf-8','.m3u':'audio/x-mpegurl','.heic':'image/heic'};
 
@@ -54,8 +55,12 @@ function startServer(opts) {
       } else { res.writeHead(200, Object.assign(h, {'Content-Length': st.size})); fs.createReadStream(f).pipe(res); }
     });
   }
+  let refresh = null;                                                // Refresh from Immich (refresh.js); optional
+  try { refresh = require('./refresh').createRefresh({root, settingsDir: opts.settingsDir, encrypt: opts.encrypt, decrypt: opts.decrypt}); } catch (e) { console.error('refresh unavailable: ' + e.message); }
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x'), q = u.searchParams; let p; try { p = decodeURIComponent(u.pathname); } catch (e) { return send(res, 400, 'bad'); }
+    if (refresh && p.startsWith('/api/refresh/')) return refresh(req, res, p).catch(e => send(res, 500, String(e && e.message)));
+    if (refresh && p === '/refresh') return file(req, res, path.join(__dirname, 'refresh.html'));
     if (req.method === 'POST' && p === '/api/favorites') {            // the ONLY thing this server writes
       const parts = []; let n = 0;
       req.on('data', d => { n += d.length; if (n < 5e6) parts.push(d); });

@@ -1,4 +1,19 @@
-# Refresh gallery from Immich
+# Refresh from Immich
+
+## In the app (recommended)
+
+The gallery app now has **Refresh from Immich…** at the bottom of the sidebar, or press **Ctrl+Shift+R**. It works on the gallery the app is running from, which is the `Gallery Files` folder with `START HERE.html`, `manifest.json`, `gallery\` and `library\` in it. You don't need Python or config.json.
+
+![app picker](screenshot-app-picker.png)
+
+- Enter the Immich address and an API key. The address is filled in from the exporter's config.json if the drive has one. Tick *Remember the key on this computer* to keep the key encrypted in the app's settings on this PC. It's never stored on the USB drive.
+- The ticked boxes and the safety rules are the same as the Python tool's, described below. Downloads only start after you confirm their size and the free space.
+- When you click **Close and reload gallery**, the gallery shows the changes. Backups of the previous manifest.json, data.js and people.js go in `gallery\backups\`, which keeps the last 5 runs. A summary is added to `gallery\refresh-log.txt`.
+- If the drive has no manifest.json (for example, an end user's copy), it works from `gallery\data.js` alone.
+
+It arrives with the gallery updater (Update Gallery.bat). The source is in `app/` (`refresh.js`, `refresh.html`).
+
+## Python version (optional)
 
 Updates a gallery you already exported. It brings over new descriptions, people, face boxes, people pictures, albums and tags, then rebuilds `gallery/data.js`. By default it downloads no photos or videos.
 
@@ -56,4 +71,5 @@ python immich_refresh.py --dry-run
 - **Parent album.** If `parent_album` is set in config.json, new items outside that album are skipped, just like in the exporter.
 - **people.js.** The tool also rewrites `gallery/people.js`, so it supersedes `immich_people.py`.
 - **Order of runs.** Run the refresh after the exporter's Manifest or Download steps. Those steps rebuild the manifest from scratch.
-- **Tests.** `tests/run_tests.py` runs everything against a mock Immich server and needs no real key.
+- **Gallery folder.** The Python version looks for the folder with START HERE.html. It checks `output_dir`, then the folders above and beside the script, so it also works from `Gallery Files\\tools\\`. You can also pass `--out`.
+- **Tests.** `tests/run_tests.py` covers the Python tool, `tests/test_app.py` the in-app version, and `tests/e2e_electron.mjs` drives the real Electron app. All of them run against a mock Immich server and need no real key.
