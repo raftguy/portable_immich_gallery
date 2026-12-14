@@ -46,9 +46,9 @@ Returned object:
 
 ## Keys (YouTube layout)
 
-Used by the player (returns true): + / - zoom (- only while zoomed in), Space or K play/pause, J / L back/forward 10 s, Left / Right 5 s, Up / Down volume, M mute, F full screen, 0 to 9 jump to 0% to 90%, Home / End, `,` and `.` step one frame while paused, `<` and `>` speed, Ctrl+Left / Ctrl+Right previous/next chapter, Escape only when the settings menu or chapter list is open.
+Used by the player (returns true): + / - zoom (10% to 800%), Space or K play/pause, J / L back/forward 10 s, Up / Down volume, M mute, F full screen, 0 to 9 jump to 0% to 90%, Home / End, `,` and `.` step one frame while paused, `<` and `>` speed, Ctrl+Left / Ctrl+Right previous/next chapter, Escape only when the settings menu or chapter list is open.
 
-Not used (returns false), so the gallery keeps them: Escape (close viewer), I (info panel), Shift+N / Shift+P (suggested for next/previous item, like YouTube), H, S and everything else.
+Not used (returns false), so the gallery keeps them: Left / Right (previous / next item), Escape (close viewer), I (info panel), Shift+N / Shift+P (suggested for next/previous item, like YouTube), H, S and everything else.
 
 ## Helpers
 
@@ -67,7 +67,9 @@ Play/pause, replay at the end, volume with slider (scroll wheel works on it), cu
 ## Size, zoom and picture
 
 - Settings > Size: **Fit to screen** (default), **Up to 2x** (never enlarges past twice the video's own size, so low resolution video stays sharper), **Actual size**. Remembered.
-- Mouse wheel over the video zooms around the pointer (1x to 8x), drag to move around, the "Zoom 150% x" pill or zooming back out resets it.
+- Mouse wheel over the video zooms around the pointer, as do the zoom buttons in the control bar and + / -. Range 10% to 800%, where 100% is the Size setting (normally fitted). Below 100% the video shrinks in the middle of the screen. Drag to move around when zoomed in; the "Zoom 41% x" pill resets it. Zoom is a GPU transform, so playback doesn't stutter.
+- Clicks: click = play/pause, double click (or double tap) on the left or right third = back/forward 10 s with the stacking "10 seconds" animation, and further clicks on that side keep adding 10 s; double click in the middle = full screen.
+- The script switches off any linked video-player.css and uses its built-in copy, so an old .css on the drive can't break it.
 - Settings > Enhance picture: light sharpening plus a little contrast and colour (CSS/SVG filter, done by the graphics card). Remembered. Helps tape and other SD video; leave off for phone video.
 
 ## Tape video (Digital8 / MiniDV)
