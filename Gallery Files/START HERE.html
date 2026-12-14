@@ -54,7 +54,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
 #view{position:relative;flex:1;min-width:0;overflow:hidden}
 #stage{position:absolute;inset:0;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none}
 #obj{position:relative;flex:none;line-height:0;transform-origin:50% 50%}
-#obj img{display:block;max-width:none;user-select:none;-webkit-user-drag:none}
+#obj img{display:block;max-width:none;user-select:none;-webkit-user-drag:none}#obj img.xfade{position:absolute;left:0;top:0;opacity:0;transition:opacity .25s ease}#obj img.xfade.on{opacity:1}
 #obj.vid{position:absolute;inset:0;width:auto;height:auto;transform:none!important}
 #obj.vid>video{width:100%;height:100%;object-fit:contain;background:#000;display:block}
 .vhost{position:absolute;inset:0;background:#000;line-height:1.4}
@@ -459,10 +459,27 @@ function closeLB(){killVP();$('#lb').hidden=true;$('#obj').innerHTML='';document
 let tok=0,fullT=0;
 /* The viewer starts with Immich's ~1440px preview; swap in the real file (local, so fast) once you linger or zoom */
 const fullURL=a=>a.full?U(a.full):SERVER&&NOGO.has(extOf(a))?conv(a):U(a.path);
-function loadFull(im,a,t){const u=fullURL(a);if(t!==tok||im.dataset.full||!a.preview||a.type==='VIDEO')return;im.dataset.full='1';
- const put=x=>{if(t===tok&&im.isConnected)im.src=x.src},hi=new Image();hi.src=u;
- hi.decode().then(()=>put(hi)).catch(()=>{if(isConv(u)||!SERVER)return;if(a.full&&u===U(a.full)){const o=new Image();o.src=U(a.path);o.decode().then(()=>put(o)).catch(()=>{const c=new Image();c.src=conv(a);c.decode().then(()=>put(c)).catch(()=>{})});return}   /* the browser can't read this file: let the app convert it */
-  const c=new Image();c.src=conv(a);c.decode().then(()=>{NOGO.add(extOf(a));put(c)}).catch(()=>{})})}
+/* Full quality. The viewer opens with Immich's ~1440px preview and fetches the full picture in the background.
+   The original file replaces the preview as soon as it is ready (same look, more detail). A picture that had to
+   be converted (RAW, HEIC...) or Immich's full-size copy can look different (RAW processing), so it only replaces
+   the preview once you zoom in past the preview's own detail, with a short cross-fade. */
+const kindOf=(a,u)=>a.preview&&u===U(a.preview)?'preview':a.full&&u===U(a.full)?'full':isConv(u)?'converted':'original';
+const tryImg=u=>new Promise(res=>{const i=new Image();i.decoding='async';i.src=u;i.decode().then(()=>res(i)).catch(()=>res(null))});
+async function fetchFull(a){const T=[];if(a.full)T.push([U(a.full),'full']);
+ if(!(SERVER&&NOGO.has(extOf(a))))T.push([U(a.path),'original']);if(SERVER)T.push([conv(a),'converted']);
+ let of=false;
+ for(const [u,k] of T){const i=await tryImg(u);if(i){if(k==='converted'&&of)NOGO.add(extOf(a));return{img:i,kind:k}}if(k==='original')of=true}
+ let err='';if(SERVER){try{const r=await fetch(conv(a));if(!r.ok)err=await r.text()}catch(e){}}else err='open the gallery with the app to see this file type at full quality';
+ return{img:null,err}}
+const needMore=im=>im.offsetWidth*z*(window.devicePixelRatio||1)>im.naturalWidth*1.05;
+function swapIn(im,r){const ov=r.img;ov.className='xfade';ov.alt='';ov.draggable=false;ov.style.width=im.style.width;ov.style.height=im.style.height;im.after(ov);
+ im.dataset.full='1';im.dataset.kind=r.kind;
+ requestAnimationFrame(()=>requestAnimationFrame(()=>ov.classList.add('on')));
+ setTimeout(()=>{if(im.isConnected){im.src=ov.src}ov.remove();renderInfo()},280)}
+function loadFull(im,a,t){if(t!==tok||!im.isConnected||im.dataset.full||!a.preview||a.type==='VIDEO')return;
+ if(!im._full)im._full=fetchFull(a).then(r=>{im._fr=r;if(!r.img){im.dataset.ferr=r.err||'not available';renderInfo()}return r});
+ im._full.then(r=>{if(t!==tok||!im.isConnected||im.dataset.full||!r.img||r.img.naturalWidth<=im.naturalWidth)return;
+  if(r.kind==='original'||needMore(im))swapIn(im,r);else renderInfo()})}
 function fullLater(im,a){clearTimeout(fullT);const t=tok;fullT=setTimeout(()=>loadFull(im,a,t),300)}
 function fullNow(){const im=$('#obj img');if(im)loadFull(im,cur(),tok)}
 
@@ -594,7 +611,7 @@ function infoHtml(a){const d=det(a),vid=a.type==='VIDEO',q=(k,v,label)=>'<button
    +' &middot; '+q('date',dy.slice(0,7),'month')+' &middot; '+q('date',dy.slice(0,4),'year')+'</div></div></div>'}
  const im=$('#obj img'),w=d.w||(im&&im.dataset.nw&&!a.preview?im.dataset.nw:0),ht=d.h||(im&&im.dataset.nh&&!a.preview?im.dataset.nh:0);
  const sz=[w&&ht?w+' × '+ht:'',w&&ht&&!vid?(w*ht/1e6).toFixed(1)+' MP':'',vid&&a.duration?hms(secs(a.duration)):'',human(d.bytes)].filter(Boolean).join(' &middot; ');
- h+='<div class="irow">'+svg(vid?'vid':'img')+'<div style="min-width:0;word-break:break-all">'+q('file',a.file)+(sz?'<div class="sm">'+sz+'</div>':'')+'</div></div>';
+ h+='<div class="irow">'+svg(vid?'vid':'img')+'<div style="min-width:0;word-break:break-all">'+q('file',a.file)+(sz?'<div class="sm">'+sz+'</div>':'')+(vid?'':shownHtml(a))+'</div></div>';
  if(d.make||d.model){const cam=[d.make,d.model].filter(Boolean).join(' ').replace(/^(\w+) \1 /i,'$1 ');
   const ex=[d.fn?'ƒ/'+(+d.fn).toFixed(1).replace(/\.0$/,''):'',d.exp?(String(d.exp).indexOf('/')>=0||+d.exp>=1?d.exp:'1/'+Math.round(1/+d.exp))+' s':'',d.fl?(+d.fl).toFixed(1).replace(/\.0$/,'')+' mm':'',d.iso?'ISO '+d.iso:''].filter(Boolean).join(' &middot; ');
   h+='<div class="irow">'+svg('cam')+'<div>'+q('camera',d.model||d.make,cam)+(d.lens?'<div class="sm">'+esc(d.lens)+'</div>':'')+(ex?'<div class="sm">'+ex+'</div>':'')+'</div></div>'}
@@ -607,6 +624,13 @@ function infoHtml(a){const d=det(a),vid=a.type==='VIDEO',q=(k,v,label)=>'<button
  if(d.tags.length)h+='<section><h4>Tags</h4>'+d.tags.map(t=>'<button class="chip" data-q="'+esc('tag:'+qv(t))+'">'+esc(t)+'</button>').join('')+'</section>';
  const it=items[li];if(it&&it.vars.length>1)h+='<section><h4>Stack</h4><div class="sm" style="color:var(--mute)">'+(vi+1)+' of '+it.vars.length+' versions. Use the thumbnails at the bottom, or press ↑ / ↓. Zoom and position stay the same, so you can compare.</div></section>';
  return h}
+/* which picture is on screen, so a blurry one can be explained */
+function shownHtml(a){const im=$('#obj img');if(!im||!im.naturalWidth||curId()!==a.id)return '';
+ const K={preview:'Immich preview',original:'original file',converted:'full quality, converted by the app',full:'Immich full-size copy'}[im.dataset.kind]||'picture';
+ let h='<div class="sm" style="color:var(--mute)">On screen: '+K+' &middot; '+im.naturalWidth+' \u00d7 '+im.naturalHeight;
+ if(im._fr&&im._fr.img&&!im.dataset.full&&im._fr.img.naturalWidth>im.naturalWidth)h+='<br>Full quality ('+im._fr.img.naturalWidth+' \u00d7 '+im._fr.img.naturalHeight+') appears when you zoom in';
+ if(im.dataset.ferr)h+='<br><span style="color:#e2a39b">Full quality not available: '+esc(im.dataset.ferr)+'</span>';
+ return h+'</div>'}
 function renderInfo(){if($('#lb').hidden||$('#info').hidden)return;$('#info').innerHTML=infoHtml(cur())}
 function toggleInfo(on){PREF.info=on==null?!PREF.info:!!on;saveP();$('#info').hidden=!PREF.info;$('#inf').classList.toggle('on',PREF.info);renderInfo();requestAnimationFrame(refit)}
 function seekVideo(t){if(VP&&VP.seek){VP.seek(t);return}const o=$('#obj');if(o.seekTo){o.seekTo(t);return}const v=o.querySelector('video');if(v){v.currentTime=t;v.play().catch(()=>{})}}
@@ -640,7 +664,7 @@ function show(keep){tok++;killVP();CHAPS=[];const it=items[li],a=cur(),o=$('#obj
   else{const v=document.createElement('video');v.controls=true;v.autoplay=true;let tried=false;v.src=src;
    v.onerror=()=>{if(fb&&!tried){tried=true;v.src=fb;return}if(SERVER){o.innerHTML='';live(a,o);return}fail()};o.appendChild(v)}}
  else{const im=new Image();im.draggable=false;im.alt=a.file;
-  im.onload=()=>{if(!im.dataset.nw){im.dataset.nw=im.naturalWidth;im.dataset.nh=im.naturalHeight}refit();if(PREF.info)renderInfo()};
+  im.onload=()=>{if(!im.dataset.nw){im.dataset.nw=im.naturalWidth;im.dataset.nh=im.naturalHeight}if(!im.dataset.full)im.dataset.kind=kindOf(a,im.getAttribute('src'));refit();if(PREF.info)renderInfo()};
   im.onerror=()=>{if(advance(im,a,'view'))return;
    if(!SERVER)toast('This browser can\u2019t show this kind of photo file. Open the gallery with the app (Start Gallery) to see it.',9000);
    else fetch(conv(a)).then(r=>r.ok?'':r.text()).then(t=>{if(t)toast(t,12000)}).catch(()=>{})};
@@ -685,7 +709,7 @@ $('#stage').onpointerup=()=>{drag=null};
 let idleT=0;function wake(){const v=$('#view');v.classList.remove('idle');clearTimeout(idleT);
  idleT=setTimeout(()=>{if(!v.querySelector('.ov:hover'))v.classList.add('idle')},2500)}
 $('#view').addEventListener('pointermove',wake);$('#view').addEventListener('pointerdown',wake);
-addEventListener('resize',()=>{if(!$('#lb').hidden)refit()});
+addEventListener('resize',()=>{if(!$('#lb').hidden){refit();fullNow()}});
 addEventListener('keydown',e=>{if($('#lb').hidden)return;const k=e.key;
  if(e.target&&e.target.closest&&e.target.closest('input,select,textarea'))return;
  wake();

@@ -54,7 +54,7 @@ function startServer(opts) {
   function image(q, res) {
     const f = safe(q.get('path')), w = Math.min(8192, Math.max(0, parseInt(q.get('w'), 10) || 0));
     if (!f || !fs.existsSync(f) || !fs.statSync(f).isFile()) return send(res, 404, 'not found');
-    imgSlot(() => convert(FFM, f, w).then(r => {
+    imgSlot(() => convert(FFM, f, w, FFP).then(r => {
       if (!res.writableEnded) { res.writeHead(200, {'Content-Type': 'image/jpeg', 'Content-Length': r.jpg.length, 'Cache-Control': 'private, max-age=3600', 'X-Converted': r.how}); res.end(r.jpg); }
     }, e => {
       const m = String(e && e.message || e), old = /invalid data|moov atom|could not find codec|unknown|not supported/i.test(m);

@@ -74,8 +74,7 @@ function withOrientation(jpg, o) {                     // add a tiny EXIF block 
 async function ffjpeg(FFM, input, w, stdinBuf) {
   try { return await ffrun(FFM, input, w, stdinBuf, true); }
   catch (e) {                                          // HEIC tile grids come out of a built-in filter graph: no -vf allowed
-    if (!/complex filtergraph/i.test(e.full || e.message)) throw e;
-    const full = await ffrun(FFM, input, 0, stdinBuf, false);
+    let full; try { full = await ffrun(FFM, input, 0, stdinBuf, false); } catch (e2) { throw e; }
     return w ? ffrun(FFM, null, w, full, true) : full;
   }
 }
@@ -93,11 +92,33 @@ function ffrun(FFM, input, w, stdinBuf, useVf) {
   });
 }
 
+function probeGrid(FFP, f) {
+  return new Promise(resolve => cp.execFile(FFP, ['-v', 'error', '-show_stream_groups', '-of', 'json', f], {timeout: 20000, maxBuffer: 8 << 20}, (e, out) => {
+    try { const g = (JSON.parse(out).stream_groups || []).find(x => /tile grid/i.test(x.type || ''));
+      const c = g && g.components && g.components[0]; if (!c || !(c.subcomponents || []).length) return resolve(null);
+      const dm = (g.side_data_list || []).find(d => /display matrix/i.test(d.side_data_type || ''));
+      resolve({w: c.width, h: c.height, x: c.horizontal_offset || 0, y: c.vertical_offset || 0, tiles: c.subcomponents, rot: dm ? Math.round(+dm.rotation || 0) : 0});
+    } catch (x) { resolve(null); } }));
+}
+function gridJpeg(FFM, f, G, w) {
+  const ins = G.tiles.map(t => `[0:${t.stream_index}]`).join(''), lay = G.tiles.map(t => `${t.tile_horizontal_offset}_${t.tile_vertical_offset}`).join('|');
+  const fc = `${ins}xstack=inputs=${G.tiles.length}:layout=${lay}:fill=black,crop=${G.w}:${G.h}:${G.x}:${G.y}` +
+    (w ? `,scale='min(${w},iw)':'min(${w},ih)':force_original_aspect_ratio=decrease:flags=lanczos` : '') + ',format=yuvj444p[o]';
+  return new Promise((resolve, reject) => {
+    const ff = cp.spawn(FFM, ['-nostdin', '-v', 'error', '-i', f, '-filter_complex', fc, '-map', '[o]', '-frames:v', '1', '-q:v', w ? '4' : '2', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'], {stdio: ['ignore', 'pipe', 'pipe']});
+    const out = []; let err = ''; ff.stdout.on('data', d => out.push(d)); ff.stderr.on('data', d => { err += d; });
+    ff.on('error', reject); ff.on('close', code => { const b = Buffer.concat(out); code === 0 && b.length ? resolve(b) : reject(new Error(err.trim().split('\n').pop() || 'grid failed')); });
+  });
+}
+const rotToOrientation = r => ({0: 1, '-90': 6, 270: 6, 90: 8, '-270': 8, 180: 3, '-180': 3})[r] || 1;
+
 const MAX_SCAN = 400 * 1024 * 1024;
-async function convert(FFM, f, w) {                    // -> {jpg, how}
-  const st = await fs.promises.stat(f);
+async function head(f, n) { const fh = await fs.promises.open(f, 'r'); try { const b = Buffer.alloc(n); const {bytesRead} = await fh.read(b, 0, n, 0); return b.subarray(0, bytesRead); } finally { await fh.close(); } }
+async function convert(FFM, f, w, FFP) {               // -> {jpg, how}
+  const st = await fs.promises.stat(f), HEAD = 24 << 20;
   if (st.size <= MAX_SCAN) {
-    const b = await fs.promises.readFile(f), j = biggestJpeg(b);
+    let b = await head(f, Math.min(st.size, HEAD)), j = biggestJpeg(b);
+    if (!(j && Math.max(j.w, j.h) >= 1200) && st.size > b.length) { b = await fs.promises.readFile(f); j = biggestJpeg(b); }
     if (j && Math.max(j.w, j.h) >= 1200) {             // a real preview, not a postage stamp
       let o = jpegExifOrientation(b, j.s, j.e); if (o <= 0) o = fileOrientation(b);
       const inner = b.subarray(j.s, j.e);
@@ -105,7 +126,9 @@ async function convert(FFM, f, w) {                    // -> {jpg, how}
       return {jpg: withOrientation(await ffjpeg(FFM, null, w, inner), o), how: `embedded ${j.w}x${j.h}, scaled`};
     }
     const o = fileOrientation(b);
-    try { return {jpg: withOrientation(await ffjpeg(FFM, f, w), o), how: 'ffmpeg'}; }
+    const G = FFP ? await probeGrid(FFP, f) : null;
+    if (G) { try { const g = await gridJpeg(FFM, f, G, w); return {jpg: withOrientation(g, rotToOrientation(G.rot)), how: `tile grid ${G.tiles.length} tiles ${G.w}x${G.h}`}; } catch (e) { /* fall through to plain ffmpeg */ } }
+    try { const r = await ffjpeg(FFM, f, w); return {jpg: withOrientation(r, o), how: 'ffmpeg'}; }
     catch (e) { if (j) return {jpg: Buffer.from(b.subarray(j.s, j.e)), how: `small embedded ${j.w}x${j.h} (${e.message})`}; throw e; }
   }
   return {jpg: await ffjpeg(FFM, f, w), how: 'ffmpeg'};
