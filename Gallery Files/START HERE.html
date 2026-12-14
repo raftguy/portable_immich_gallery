@@ -195,7 +195,8 @@ function chain(a,size){const L=[],add=u=>{if(u&&L.indexOf(u)<0)L.push(u)};
  if(size==='tile'){add(a.thumbnail&&U(a.thumbnail));add(a.preview&&U(a.preview))}
  if(size==='view')add(a.preview&&U(a.preview));
  if(a.type==='VIDEO')return L;
- if(!(SERVER&&NOGO.has(extOf(a))))add(U(a.path));
+ add(a.full&&U(a.full));   /* Immich's full-size JPEG, fetched by the refresh only when the original can't be drawn */
+ if(!a.full&&!(SERVER&&NOGO.has(extOf(a))))add(U(a.path));
  if(SERVER)add(conv(a,size==='tile'?480:0));
  return L}
 /* move an <img> to the next picture in its chain; false when there is none left */
@@ -457,10 +458,10 @@ function killVP(){if(VP){try{VP.destroy()}catch(e){console.error(e)}VP=null}}
 function closeLB(){killVP();$('#lb').hidden=true;$('#obj').innerHTML='';document.body.style.overflow='';if(heartDirty&&(PREF.heart||vk==='hfav'))go(vk);heartDirty=false}
 let tok=0,fullT=0;
 /* The viewer starts with Immich's ~1440px preview; swap in the real file (local, so fast) once you linger or zoom */
-const fullURL=a=>SERVER&&NOGO.has(extOf(a))?conv(a):U(a.path);
+const fullURL=a=>a.full?U(a.full):SERVER&&NOGO.has(extOf(a))?conv(a):U(a.path);
 function loadFull(im,a,t){const u=fullURL(a);if(t!==tok||im.dataset.full||!a.preview||a.type==='VIDEO')return;im.dataset.full='1';
  const put=x=>{if(t===tok&&im.isConnected)im.src=x.src},hi=new Image();hi.src=u;
- hi.decode().then(()=>put(hi)).catch(()=>{if(isConv(u)||!SERVER)return;   /* the browser can't read this file: let the app convert it */
+ hi.decode().then(()=>put(hi)).catch(()=>{if(isConv(u)||!SERVER)return;if(a.full&&u===U(a.full)){const o=new Image();o.src=U(a.path);o.decode().then(()=>put(o)).catch(()=>{const c=new Image();c.src=conv(a);c.decode().then(()=>put(c)).catch(()=>{})});return}   /* the browser can't read this file: let the app convert it */
   const c=new Image();c.src=conv(a);c.decode().then(()=>{NOGO.add(extOf(a));put(c)}).catch(()=>{})})}
 function fullLater(im,a){clearTimeout(fullT);const t=tok;fullT=setTimeout(()=>loadFull(im,a,t),300)}
 function fullNow(){const im=$('#obj img');if(im)loadFull(im,cur(),tok)}
@@ -655,7 +656,7 @@ function show(keep){tok++;killVP();CHAPS=[];const it=items[li],a=cur(),o=$('#obj
  $('#vars').innerHTML=it.vars.length>1?it.vars.map((id,j)=>'<button class="ch'+(j===vi?' on':'')+'" data-j="'+j+'" title="'+esc(A[id].file)+'"><img data-xid="'+id+'"'+(xf(id)?' style="transform:'+xf(id)+'"':'')+' src="'+thumb(A[id])+'" alt=""></button>').join(''):'';
  $('#bot').classList.toggle('none',it.vars.length<2);
  renderInfo();
- [li+1,li-1].forEach(k=>{if(items[k]){const p=A[items[k].vars[0]];if(p.type!=='VIDEO'){if(p.preview)new Image().src=U(p.preview);if(SERVER&&NOGO.has(extOf(p)))new Image().src=conv(p);else if(!p.preview)new Image().src=U(p.path)}}})}
+ [li+1,li-1].forEach(k=>{if(items[k]){const p=A[items[k].vars[0]];if(p.type!=='VIDEO'){if(p.preview)new Image().src=U(p.preview);if(p.full)new Image().src=U(p.full);else if(SERVER&&NOGO.has(extOf(p)))new Image().src=conv(p);else if(!p.preview)new Image().src=U(p.path)}}})}
 function step(d){const k=li+d;if(k<0||k>=items.length)return;li=k;vi=0;show()}
 function zoom(f,cx,cy){if(cur().type==='VIDEO')return;const r=$('#stage').getBoundingClientRect(),
  mx=(cx==null?0:cx-r.left-r.width/2),my=(cy==null?0:cy-r.top-r.height/2),z2=Math.min(8,Math.max(.1,z*f)),k=z2/z;
