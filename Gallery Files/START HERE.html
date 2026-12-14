@@ -579,7 +579,7 @@ function infoHtml(a){const d=det(a),vid=a.type==='VIDEO',q=(k,v,label)=>'<button
  const al=ALB[a.id]||[];
  if(al.length)h+='<section><h4>In albums</h4>'+al.map(i=>'<button class="chip" data-al="'+i+'">'+esc(M.albums[i].name)+'</button>').join('')+'</section>';
  if(d.tags.length)h+='<section><h4>Tags</h4>'+d.tags.map(t=>'<button class="chip" data-q="'+esc('tag:'+qv(t))+'">'+esc(t)+'</button>').join('')+'</section>';
- const it=items[li];if(it&&it.vars.length>1)h+='<section><h4>Stack</h4><div class="sm" style="color:var(--mute)">'+(vi+1)+' of '+it.vars.length+' versions. Use the thumbnails at the bottom, or press ↑.</div></section>';
+ const it=items[li];if(it&&it.vars.length>1)h+='<section><h4>Stack</h4><div class="sm" style="color:var(--mute)">'+(vi+1)+' of '+it.vars.length+' versions. Use the thumbnails at the bottom, or press ↑ / ↓. Zoom and position stay the same, so you can compare.</div></section>';
  return h}
 function renderInfo(){if($('#lb').hidden||$('#info').hidden)return;$('#info').innerHTML=infoHtml(cur())}
 function toggleInfo(on){PREF.info=on==null?!PREF.info:!!on;saveP();$('#info').hidden=!PREF.info;$('#inf').classList.toggle('on',PREF.info);renderInfo();requestAnimationFrame(refit)}
@@ -594,8 +594,9 @@ $('#info').onmouseover=e=>{const p=e.target.closest('.per');peekFace(p&&p.datase
 $('#info').onmouseleave=()=>peekFace(null,false);
 
 /* ---------- show one item ---------- */
-function show(){tok++;killVP();CHAPS=[];const it=items[li],a=cur(),o=$('#obj'),vid=a.type==='VIDEO';
- z=1;tx=ty=0;rot=ROT[a.id]||0;flip=FLIP[a.id]||1;o.innerHTML='';o.seekTo=null;o.style.transform='';
+function show(keep){tok++;killVP();CHAPS=[];const it=items[li],a=cur(),o=$('#obj'),vid=a.type==='VIDEO';
+ if(!keep||vid){z=1;tx=ty=0}rot=ROT[a.id]||0;   /* keep = switching inside a stack: same zoom and position, to compare shots */
+ flip=FLIP[a.id]||1;o.innerHTML='';o.seekTo=null;o.style.transform='';
  o.classList.toggle('vid',vid);$('#view').classList.toggle('isvid',vid);
  let nf=0;
  if(vid){
@@ -614,10 +615,10 @@ function show(){tok++;killVP();CHAPS=[];const it=items[li],a=cur(),o=$('#obj'),v
    v.onerror=()=>{if(fb&&!tried){tried=true;v.src=fb;return}if(SERVER){o.innerHTML='';live(a,o);return}fail()};o.appendChild(v)}}
  else{const im=new Image();im.draggable=false;im.alt=a.file;
   im.onload=()=>{if(!im.dataset.nw){im.dataset.nw=im.naturalWidth;im.dataset.nh=im.naturalHeight}refit();if(PREF.info)renderInfo()};
-  im.src=U(a.preview||a.path);o.appendChild(im);fullLater(im,a);nf=drawFaces(a,o);T()}
+  im.src=U(a.preview||a.path);o.appendChild(im);if(keep&&z>1)loadFull(im,a,tok);else fullLater(im,a);nf=drawFaces(a,o);T()}
  const nm=names(a);
  $('#cap').innerHTML='<b>'+esc(fmt(a)||a.file)+'</b><div>'+esc(a.file)+(nm.length?' &mdash; '+esc(nm.join(', ')):'')+'</div>';
- $('#count').textContent=(li+1)+' of '+items.length;$('#orig').href=U(a.path);$('#vlc').style.display=vid?'':'none';$('#orig').style.display=vid?'none':'';$('#vlc').onclick=()=>vlcPlay(a);
+ zoomNote();$('#orig').href=U(a.path);$('#vlc').style.display=vid?'':'none';$('#orig').style.display=vid?'none':'';$('#vlc').onclick=()=>vlcPlay(a);
  ['zo','zr','zi','rl','rr','mf','rx'].forEach(i=>$('#'+i).style.display=vid?'none':'');
  document.querySelectorAll('.tsep.pt').forEach(s=>s.style.display=vid?'none':'');
  $('#fb').style.display=(!vid&&(nf||!anyFaces()))?'':'none';$('#fb').classList.toggle('dim',!vid&&!nf);$('#fb').title=nf?'Show face boxes  f':anyFaces()?'No faces found in this photo':'No face data yet: click to get it from Immich';
@@ -644,7 +645,7 @@ $('#rl').onclick=()=>rotateBy(-90);$('#rr').onclick=()=>rotateBy(90);$('#mf').on
 $('#fs').onclick=toggleFS;$('#inf').onclick=()=>toggleInfo();
 $('#fb').onclick=()=>{if(!anyFaces()){getFaces();return}if($('#fb').classList.contains('dim')){toast('No faces were found in this photo.');return}const o=$('#obj');o.classList.toggle('nofaces');PREF.faces=!o.classList.contains('nofaces');saveP();$('#fb').classList.toggle('on',PREF.faces);layoutFaces()};
 $('#obj').classList.toggle('nofaces',!PREF.faces);$('#fb').classList.toggle('on',!!PREF.faces);
-$('#vars').onclick=e=>{const b=e.target.closest('.ch');if(b){vi=+b.dataset.j;show()}};
+$('#vars').onclick=e=>{const b=e.target.closest('.ch');if(b){vi=+b.dataset.j;show(true)}};
 $('#stage').addEventListener('wheel',e=>{if(cur().type==='VIDEO')return;e.preventDefault();zoom(e.deltaY<0?1.2:1/1.2,e.clientX,e.clientY)},{passive:false});
 $('#stage').ondblclick=e=>{if(cur().type==='VIDEO')return;z>1?(z=1,tx=ty=0,T()):zoom(2.5,e.clientX,e.clientY)};
 let drag=null;
@@ -668,7 +669,8 @@ addEventListener('keydown',e=>{if($('#lb').hidden)return;const k=e.key;
  else if(k==='f'||k==='F'){if($('#fb').style.display!=='none')$('#fb').click()}
  else if(k==='r')rotateBy(90);else if(k==='[')rotateBy(-90);else if(k===']')rotateBy(90);
  else if(k==='m')mirror();else if(k==='s'||k==='S')saveCurrent();else if(k==='h'||k==='H')toggleHeart(cur());
- else if(k==='ArrowUp'&&items[li].vars.length>1){vi=(vi+1)%items[li].vars.length;show()}});
+ else if(k==='ArrowUp'&&items[li].vars.length>1){e.preventDefault();vi=(vi+1)%items[li].vars.length;show(true)}
+ else if(k==='ArrowDown'&&items[li].vars.length>1){e.preventDefault();const n=items[li].vars.length;vi=(vi+n-1)%n;show(true)}});
 /* ---------- folders / Save as ---------- */
 const DB=(function(){let p;function open(){if(!p)p=new Promise((res,rej)=>{const r=indexedDB.open(PFX+'-gallery',1);
  r.onupgradeneeded=()=>r.result.createObjectStore('h');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});return p}
