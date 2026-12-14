@@ -12,7 +12,7 @@ const {Readable} = require('stream'), {pipeline} = require('stream/promises');
 const VERSION = '1.1';
 const OPTIONS = {   // key: [group, default]
   info: ['info', true], people: ['info', true], pictures: ['info', true], albums: ['info', true], tags: ['info', true],
-  new: ['media', false], missing: ['media', false], thumbs: ['media', false], verify: ['media', false],
+  new: ['media', false], missing: ['media', false], thumbs: ['info', true], verify: ['media', false],
 };
 const WIN_BAD = /[<>:"/\\|?*\x00-\x1f]/g;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -21,6 +21,15 @@ const exists = p => { try { fs.accessSync(p); return true; } catch (e) { return 
 const readJSON = (p, d) => { try { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, '')); } catch (e) { return d; } };
 function writeAtomic(p, data) { fs.mkdirSync(path.dirname(p), {recursive: true}); fs.writeFileSync(p + '.tmp', data); fs.renameSync(p + '.tmp', p); }
 function sha1b64(p) { return new Promise((res, rej) => { const h = crypto.createHash('sha1'); fs.createReadStream(p).on('data', d => h.update(d)).on('error', rej).on('end', () => res(h.digest('base64'))); }); }
+function validImg(p) {        // a real JPEG / PNG / WebP / AVIF file (not empty, not a TIFF or an error page saved as .jpg)
+  try {
+    const fd = fs.openSync(p, 'r'), b = Buffer.alloc(12), n = fs.readSync(fd, b, 0, 12, 0); fs.closeSync(fd);
+    if (n < 4) return false;
+    return (b[0] === 0xff && b[1] === 0xd8) || b.toString('hex', 0, 4) === '89504e47' ||
+      (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') || b.toString('latin1', 4, 8) === 'ftyp';
+  } catch (e) { return false; }
+}
+const extOf = a => (String(a.path || a.file || '').match(/\.([a-z0-9]+)$/i) || [, '?'])[1].toUpperCase();
 const safeName = s => (String(s).replace(WIN_BAD, '_').trim().replace(/[. ]+$/, '')) || '_';
 
 class ApiError extends Error { constructor(code, msg) { super(`HTTP ${code}: ${msg}`); this.code = code; } }
@@ -174,7 +183,8 @@ function readManifest(root) {
 function writeDataJs(mf, root) {
   const find = (folder, id) => { for (const e of ['.webp', '.jpg']) if (exists(path.join(root, 'gallery', folder, id + e))) return `gallery/${folder}/${id}${e}`; return null; };
   const copy = JSON.parse(JSON.stringify(mf));
-  for (const a of copy.assets) for (const [k, f] of [['thumbnail', 'thumbs'], ['preview', 'preview']]) { const v = a[k] || find(f, a.id); if (v) a[k] = v; else delete a[k]; }
+  const ok = rel => rel && exists(path.join(root, rel)) && validImg(path.join(root, rel));
+  for (const a of copy.assets) for (const [k, f] of [['thumbnail', 'thumbs'], ['preview', 'preview']]) { const v = ok(a[k]) ? a[k] : find(f, a.id); if (v && ok(v)) a[k] = v; else delete a[k]; }
   const body = JSON.stringify(copy).replace(/[\u007f-￿]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
   writeAtomic(path.join(root, 'gallery', 'data.js'), `/* generated ${new Date().toISOString()} by the app's Refresh from Immich - do not edit */\nwindow.MANIFEST = ${body};\n`);
 }
@@ -282,8 +292,10 @@ async function runRefresh(job, root, cfg) {
   // 5. merge information
   const cnt = {desc: 0, date: 0, exif: 0, fav: 0, people: 0, faces: 0, tags: 0, albums: 0};
   const noDesc = o => { const c = Object.assign({}, o); delete c.description; return JSON.stringify(c); };
+  const thumbChanged = new Set();      // Immich made a new thumbnail (edited, rotated, re-generated)
   for (const [id, d] of details) {
     const a = byId.get(id);
+    if (d.thumbhash) { if (!a.thumbhash) a.thumbhash = d.thumbhash; else if (a.thumbhash !== d.thumbhash) thumbChanged.add(id); }
     if (sel.info) {
       const ex = d.exifInfo || {}, oldEx = a.exifInfo || a.exif || {};
       const nd = String(ex.description || '').trim(), od = String(a.description || oldEx.description || '').trim();
@@ -429,7 +441,7 @@ async function runRefresh(job, root, cfg) {
   }
 
   // 8. people index + pictures
-  let picNew = 0, picFail = 0;
+  let picNew = 0, picFail = 0, picPlan = null;
   if (sel.people || sel.pictures) {
     const old = new Map(mf.people.map(p => [p.name, p])), idx = new Map();
     for (const a of assets) for (const p of a.people || []) {
@@ -448,13 +460,17 @@ async function runRefresh(job, root, cfg) {
       if (added.length) job.report.push(`People added: ${added.slice(0, 15).join(', ')}${added.length > 15 ? ' ...' : ''}`);
       if (removed.length) job.report.push(`People no longer in any photo: ${removed.slice(0, 15).join(', ')}`);
     } else for (const p of mf.people) { const e = idx.get(p.name); if (e && e.id) p.id = e.id; }
-    if (sel.pictures && !dry) {
+    if (sel.pictures) {
       const pdir = path.join(root, 'gallery', 'people'), stampsF = path.join(pdir, '.stamps.json'), stamps = readJSON(stampsF, {});
-      const todo = mf.people.filter(p => p.id);
+      const withId = mf.people.filter(p => p.id), stampOf = p => (peopleById.get(p.id) || {}).updatedAt || '';
+      const isNew = p => !exists(path.join(pdir, p.id + '.jpg'));
+      const plan = withId.filter(p => isNew(p) || !stampOf(p) || stamps[p.id] !== stampOf(p));
+      picPlan = {missing: plan.filter(isNew).length, changed: plan.filter(p => !isNew(p)).length};
+      const todo = dry ? [] : withId;
       await pool(todo, W, async p => {
         check();
-        const dest = path.join(pdir, p.id + '.jpg'), stamp = (peopleById.get(p.id) || {}).updatedAt || '';
-        if (!(exists(dest) && stamp && stamps[p.id] === stamp)) {
+        const dest = path.join(pdir, p.id + '.jpg'), stamp = stampOf(p);
+        if (plan.includes(p)) {
           const part = dest + '.part';
           try { if (exists(part)) fs.unlinkSync(part); await api.download(`/people/${p.id}/thumbnail`, part, null, 2); fs.renameSync(part, dest); stamps[p.id] = stamp; picNew++; }   // a derived picture, safe to refresh
           catch (e) { picFail++; }
@@ -463,43 +479,77 @@ async function runRefresh(job, root, cfg) {
       }, (d, n) => prog('People pictures', d, n));
       if (todo.length) writeAtomic(stampsF, JSON.stringify(stamps));
       if (picFail) warn(`${picFail} people picture(s) failed (the key may lack person.read).`);
-    } else if (sel.pictures) for (const p of mf.people) if (p.id && exists(path.join(root, 'gallery', 'people', p.id + '.jpg'))) p.thumbnail = `gallery/people/${p.id}.jpg`;
+      if (dry) for (const p of withId) if (!isNew(p)) p.thumbnail = `gallery/people/${p.id}.jpg`;
+    }
   }
 
   // thumbnails / previews
+  // (thumbnails and previews are made by Immich, so refreshing a changed one is safe; originals are never touched here)
   let thNew = 0, thFail = 0;
+  const KINDS = [['thumbnail', 'thumbs'], ['preview', 'preview']], okSet = new Set(dlOk);
+  const onDisk = (a, folder) => ['.jpg', '.webp'].find(e => exists(path.join(root, 'gallery', folder, a.id + e)));
+  const have = (a, folder) => { const e = onDisk(a, folder); return e && validImg(path.join(root, 'gallery', folder, a.id + e)) ? e : null; };
+  let thMissing = 0, thChanged = 0, thBroken = 0; const missTypes = {};
+  for (const a of assets) for (const [, folder] of KINDS) {
+    if (!have(a, folder)) { thMissing++; if (onDisk(a, folder)) thBroken++; const t = extOf(a); missTypes[t] = (missTypes[t] || 0) + 1; }
+    else if (thumbChanged.has(a.id)) thChanged++;
+  }
+  const typesText = o => Object.entries(o).sort((x, y) => y[1] - x[1]).map(([t, n]) => `${n} ${t}`).join(', ');
+  const noImmich = {}, noImmichIds = new Set();      // items Immich had no thumbnail/preview for
+  const thForNew = dry ? newCount * 2 : 0;      // new items bring their own thumbnail + preview
   if ((sel.thumbs || dlOk.length) && !dry) {
-    const okSet = new Set(dlOk), need = [];
+    const need = [];
     for (const a of assets) {
       if (!sel.thumbs && !okSet.has(a)) continue;
-      for (const [kind, folder] of [['thumbnail', 'thumbs'], ['preview', 'preview']]) {
-        const d = path.join(root, 'gallery', folder);
-        if (!exists(path.join(d, a.id + '.jpg')) && !exists(path.join(d, a.id + '.webp'))) need.push([a, kind, d, folder]);
+      for (const [kind, folder] of KINDS) {
+        const ext = have(a, folder);
+        if (!ext) need.push([a, kind, folder, onDisk(a, folder) || null]);     // missing, or broken (replaced)
+        else if (sel.thumbs && thumbChanged.has(a.id)) need.push([a, kind, folder, ext]);
       }
     }
-    await pool(need, W, async ([a, kind, d, folder]) => {
+    const refreshed = new Set();
+    await pool(need, W, async ([a, kind, folder, oldExt]) => {
       check();
-      const part = path.join(d, a.id + '.part');
+      const d = path.join(root, 'gallery', folder), part = path.join(d, a.id + '.part');
       try {
         if (exists(part)) fs.unlinkSync(part);
         const {ctype} = await api.download(`/assets/${a.id}/thumbnail`, part, {size: kind}, 2);
         const ext = ctype.includes('webp') ? '.webp' : '.jpg', fin = path.join(d, a.id + ext);
-        if (!exists(fin)) fs.renameSync(part, fin); else fs.unlinkSync(part);
+        if (oldExt) { fs.renameSync(part, fin); if (oldExt !== ext) fs.rmSync(path.join(d, a.id + oldExt), {force: true}); refreshed.add(a.id); }
+        else if (!exists(fin)) fs.renameSync(part, fin); else fs.unlinkSync(part);
         a[kind] = `gallery/${folder}/${a.id}${ext}`; thNew++;
-      } catch (e) { thFail++; }
+      } catch (e) {
+        thFail++; try { if (exists(part)) fs.unlinkSync(part); } catch (x) {}
+        if (e && (e.code === 404 || e.code === 400 || e.code === 500) && !noImmichIds.has(a.id)) { noImmichIds.add(a.id); const t = extOf(a); noImmich[t] = (noImmich[t] || 0) + 1; }
+      }
     }, (d, n) => prog('Thumbnails and previews', d, n));
+    for (const id of refreshed) { const a = byId.get(id), d = details.get(id); if (a && d && d.thumbhash) a.thumbhash = d.thumbhash; }
   }
 
   // summary
-  const S = [];
+  const S = dry ? ['Nothing was written. A real run would change:'] : [];
   if (sel.info) S.push(`Descriptions changed: ${cnt.desc}`, `Dates changed: ${cnt.date}`, `Camera or location changed: ${cnt.exif}`, `Favorites changed: ${cnt.fav}`);
   if (sel.people) S.push(`Items with changed people: ${cnt.people}`, `Items with changed face boxes: ${cnt.faces}`, `People in the gallery: ${mf.people.length}`);
-  if (sel.pictures && !dry) S.push(`People pictures fetched: ${picNew}`);
+  if (sel.pictures && picPlan) S.push(dry ? `People pictures that would be fetched: ${picPlan.missing + picPlan.changed} (${picPlan.missing} new, ${picPlan.changed} changed in Immich)`
+    : `People pictures fetched: ${picNew} (${picPlan.missing} new, ${picPlan.changed} changed in Immich)` + (picFail ? `, failed: ${picFail}` : ''));
   if (sel.tags) S.push(`Items with changed tags: ${cnt.tags}`);
   if (sel.albums) S.push(`Albums changed: ${cnt.albums}`);
   if (sel.new) S.push(`New items found: ${newCount}` + (dupes.length ? ` (${dupes.length} duplicate(s) skipped)` : ''));
   if (dlOk.length || dlFail.length) S.push(`Downloaded: ${dlOk.length}` + (dlFail.length ? `, failed: ${dlFail.length}` : ''));
-  if (thNew || thFail) S.push(`Thumbnails fetched: ${thNew}` + (thFail ? `, failed: ${thFail}` : ''));
+  if (details.size || thMissing) {
+    if (dry) S.push(`Thumbnails and previews that would be fetched: ${sel.thumbs ? thMissing + thChanged + thForNew : thForNew}`
+      + ` (${thMissing} missing${thBroken ? ` of which ${thBroken} broken` : ''}, ${thChanged} changed in Immich${thForNew ? `, ${thForNew} for new items` : ''})`
+      + (thMissing ? `. Missing by file type: ${typesText(missTypes)}` : '')
+      + (!sel.thumbs && (thMissing || thChanged) ? '. Tick "Missing, broken or changed thumbnails and previews" to fetch them.' : ''));
+    else {
+      if (thNew || thFail) S.push(`Thumbnails and previews fetched: ${thNew}` + (thBroken ? ` (${thBroken} replaced broken files)` : '') + (thFail ? `, failed: ${thFail}` : ''));
+      if (Object.keys(noImmich).length) S.push(`Immich has no thumbnail or preview for ${Object.values(noImmich).reduce((x, y) => x + y, 0)} item(s): ${typesText(noImmich)}. Check Immich's Jobs page (Generate Thumbnails) and run the refresh again.`);
+      const left = sel.thumbs ? 0 : thMissing + thChanged;
+      if (left) S.push(`Thumbnails and previews not fetched: ${thMissing} missing, ${thChanged} changed in Immich (tick "Missing, broken or changed thumbnails and previews" to fetch them)`);
+    }
+  }
+  if (dry && newCount) S.push(`Files that would be downloaded: ${newCount} new` + (sel.missing ? ` + ${missCount} missing` : ''));
+  else if (dry && sel.missing) S.push(`Missing originals that would be downloaded: ${missCount}`);
   if (sel.verify) S.push(`Originals that differ from Immich: ${verifyBad.length}`);
   job.summary = S;
   dlFail.slice(0, 20).forEach(([p, e]) => warn(`Download failed: ${p} (${e})`));

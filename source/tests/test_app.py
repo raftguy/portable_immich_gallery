@@ -142,5 +142,59 @@ for mode in ("v4", "v1"):
         node.terminate()
         mock.terminate()
 
+# ---- preview counts and changed thumbnails (thumbhash) ----------------------------------------
+print("\n######## preview counts / changed thumbnails")
+fails2 = []
+PORT, gport = 18110, 18210
+st = make_state()
+for aid in st["assets"]:
+    st["assets"][aid]["thumbhash"] = "h-" + aid
+sf = T / "tstate.json"; sf.write_text(json.dumps(st)); LOGF = T / "tlog.txt"
+root = T / "gt"; out, tools = make_gallery(root, st); (out / "START HERE.html").write_text("x")
+(out / "gallery/thumbs/a3.webp").unlink()                                          # one missing thumbnail
+mf = json.loads((out / "manifest.json").read_text())
+for a in mf["assets"]:
+    if a["id"] == "a4": a["path"] = "library/Trip/a4.tif"; a["file"] = "a4.tif"
+(out / "manifest.json").write_text(json.dumps(mf)); (out / "library/Trip/a4.mov").rename(out / "library/Trip/a4.tif")
+(out / "gallery/thumbs/a4.webp").write_bytes(b"II*\x00not-an-image")                  # broken: TIFF bytes saved as a thumbnail
+st["no_thumb"] = ["a2"]; sf.write_text(json.dumps(st))
+def servers():
+    m = subprocess.Popen([sys.executable, str(HERE / "mock_immich.py"), str(PORT), "v4", str(sf), str(LOGF)])
+    n = subprocess.Popen(["node", "-e", f"require({json.dumps(str(APP / 'server.js'))}).startServer({{root:{json.dumps(str(out))},port:{gport},settingsDir:{json.dumps(str(T / 'tset'))}}})"])
+    time.sleep(1.2); return m, n
+S = f"http://127.0.0.1:{PORT}"
+m, n = servers()
+try:
+    call(gport, "start", {"server": S, "key": "testkey", "options": INFO, "dryRun": True}); s = wait(gport)
+    txt = "\n".join(s["summary"]); print(txt)
+    check("People pictures that would be fetched: 2 (2 new, 0 changed" in txt, "preview counts people pictures")
+    check("Thumbnails and previews that would be fetched: 0 (9 missing of which 1 broken, 0 changed" in txt and "2 TIF" in txt and "Tick" in txt, "preview counts missing + broken thumbnails, by type")
+    call(gport, "start", {"server": S, "key": "testkey", "options": INFO}); wait(gport)          # baseline thumbhash saved
+    check(json.loads((out / "manifest.json").read_text())["assets"][0].get("thumbhash") == "h-a1", "thumbhash baseline stored")
+finally:
+    m.terminate(); n.terminate()
+st["assets"]["a1"]["thumbhash"] = "edited"; st["people"]["p1"]["updatedAt"] = "u1-new"; sf.write_text(json.dumps(st))
+m, n = servers()
+try:
+    lib = tree_hash(out / "library")
+    call(gport, "start", {"server": S, "key": "testkey", "options": dict(INFO, thumbs=True), "dryRun": True}); s = wait(gport)
+    txt = "\n".join(s["summary"]); print(txt)
+    check("People pictures that would be fetched: 1 (0 new, 1 changed" in txt, "preview: changed person picture")
+    check("1 changed in Immich" in txt, "preview: changed thumbnail counted")
+    check((out / "gallery/thumbs/a1.webp").read_bytes() == b"RIFF0000WEBPt", "preview did not replace thumbnail")
+    call(gport, "start", {"server": S, "key": "testkey", "options": dict(INFO, thumbs=True)}); s = wait(gport)
+    print("\n".join(s["summary"]))
+    check(b"THUMB-thumbnail-a1" in (out / "gallery/thumbs/a1.webp").read_bytes(), "changed thumbnail re-fetched (old one replaced)")
+    check(b"THUMB-thumbnail-a4" in (out / "gallery/thumbs/a4.webp").read_bytes() and (out / "gallery/preview/a4.jpg").exists(), "broken TIF thumbnail replaced, preview fetched")
+    check(any("no thumbnail or preview for 1 item(s): 1 JPG" in x for x in s["summary"]), "asset with no Immich thumbnail reported")
+    M = load_datajs(out); A = {a["id"]: a for a in M["assets"]}
+    check(A["a4"]["thumbnail"] == "gallery/thumbs/a4.webp" and "thumbnail" not in A["a2"], "data.js points at valid thumbnails only")
+    check((out / "gallery/thumbs/a3.webp").exists(), "missing thumbnail fetched")
+    check(tree_hash(out / "library") == lib, "originals untouched")
+    call(gport, "start", {"server": S, "key": "testkey", "options": dict(INFO, thumbs=True), "dryRun": True}); s = wait(gport)
+    txt = "\n".join(s["summary"])
+    check("would be fetched: 0 (0 new, 0 changed" in txt and "changed in Immich" in txt and " 0 changed in Immich" in txt, f"after refresh, nothing changed left: {txt}")
+finally:
+    m.terminate(); n.terminate()
 print("\n", "ALL PASSED" if not fails else f"{len(fails)} FAILED: {fails}")
 sys.exit(1 if fails else 0)

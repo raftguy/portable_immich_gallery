@@ -183,7 +183,9 @@ const dur=d=>{try{if(d==null||d==='')return '';
  if(typeof d==='number'){let n=Math.round(d>86400?d/1000:d);const h=Math.floor(n/3600),m=Math.floor(n%3600/60),p=x=>String(x).padStart(2,'0');return(h?h+':'+p(m):m)+':'+p(n%60)}
  if(typeof d!=='string')return '';
  return d.split('.')[0].replace(/^0:(?=\d+:)/,'')}catch(e){return ''}};
-const thumb=a=>U(a.thumbnail||a.preview||(a.type==='VIDEO'?'':a.path));
+/* TIF/TIFF: browsers can't show them, so the app's server converts them to JPEG on request (nothing is stored) */
+const TIF=/\.tiff?$/i,conv=(a,w)=>'/api/image?path='+encodeURIComponent(a.path)+(w?'&w='+w:'');
+const thumb=a=>a.thumbnail||a.preview?U(a.thumbnail||a.preview):a.type==='VIDEO'?'':TIF.test(a.path)?(SERVER?conv(a,480):''):U(a.path);
 const PF=(window.PEOPLE&&window.PEOPLE.faces)||null,PBN=(window.PEOPLE&&window.PEOPLE.byName)||{};   /* gallery/people.js from immich_people.py */
 const names=a=>[...new Set((a.people||[]).map(p=>p&&p.name).concat(PF&&PF[a.id]?PF[a.id].map(f=>f.name):[]).filter(Boolean))];
 const hasStar=a=>names(a).some(n=>STARS.has(n));
@@ -434,8 +436,9 @@ function killVP(){if(VP){try{VP.destroy()}catch(e){console.error(e)}VP=null}}
 function closeLB(){killVP();$('#lb').hidden=true;$('#obj').innerHTML='';document.body.style.overflow='';if(heartDirty&&(PREF.heart||vk==='hfav'))go(vk);heartDirty=false}
 let tok=0,fullT=0;const WEB=/\.(jpe?g|png|gif|webp|avif|bmp)$/i;
 /* The viewer starts with Immich's ~1440px preview; swap in the real file (local, so fast) once you linger or zoom */
-function loadFull(im,a,t){if(t!==tok||im.dataset.full||!a.preview||!WEB.test(a.path))return;im.dataset.full='1';
- const hi=new Image();hi.src=U(a.path);
+const fullURL=a=>WEB.test(a.path)?U(a.path):TIF.test(a.path)&&SERVER?conv(a):'';
+function loadFull(im,a,t){const u=fullURL(a);if(t!==tok||im.dataset.full||!a.preview||!u)return;im.dataset.full='1';
+ const hi=new Image();hi.src=u;
  hi.decode().then(()=>{if(t!==tok||!im.isConnected)return;im.src=hi.src}).catch(()=>{})}
 function fullLater(im,a){clearTimeout(fullT);const t=tok;fullT=setTimeout(()=>loadFull(im,a,t),300)}
 function fullNow(){const im=$('#obj img');if(im)loadFull(im,cur(),tok)}
@@ -615,7 +618,7 @@ function show(keep){tok++;killVP();CHAPS=[];const it=items[li],a=cur(),o=$('#obj
    v.onerror=()=>{if(fb&&!tried){tried=true;v.src=fb;return}if(SERVER){o.innerHTML='';live(a,o);return}fail()};o.appendChild(v)}}
  else{const im=new Image();im.draggable=false;im.alt=a.file;
   im.onload=()=>{if(!im.dataset.nw){im.dataset.nw=im.naturalWidth;im.dataset.nh=im.naturalHeight}refit();if(PREF.info)renderInfo()};
-  im.src=U(a.preview||a.path);o.appendChild(im);if(keep&&z>1)loadFull(im,a,tok);else fullLater(im,a);nf=drawFaces(a,o);T()}
+  im.src=a.preview?U(a.preview):(fullURL(a)||U(a.path));if(TIF.test(a.path)&&!SERVER)setTimeout(()=>toast('TIF photos show at full quality only in the app (Start Gallery).'),400);o.appendChild(im);if(keep&&z>1)loadFull(im,a,tok);else fullLater(im,a);nf=drawFaces(a,o);T()}
  const nm=names(a);
  $('#cap').innerHTML='<b>'+esc(fmt(a)||a.file)+'</b><div>'+esc(a.file)+(nm.length?' &mdash; '+esc(nm.join(', ')):'')+'</div>';
  zoomNote();$('#orig').href=U(a.path);$('#vlc').style.display=vid?'':'none';$('#orig').style.display=vid?'none':'';$('#vlc').onclick=()=>vlcPlay(a);
@@ -627,7 +630,7 @@ function show(keep){tok++;killVP();CHAPS=[];const it=items[li],a=cur(),o=$('#obj
  $('#vars').innerHTML=it.vars.length>1?it.vars.map((id,j)=>'<button class="ch'+(j===vi?' on':'')+'" data-j="'+j+'" title="'+esc(A[id].file)+'"><img data-xid="'+id+'"'+(xf(id)?' style="transform:'+xf(id)+'"':'')+' src="'+thumb(A[id])+'" alt=""></button>').join(''):'';
  $('#bot').classList.toggle('none',it.vars.length<2);
  renderInfo();
- [li-1,li+1].forEach(k=>{if(items[k]){const p=A[items[k].vars[0]];if(p.type!=='VIDEO')new Image().src=U(p.preview||p.path)}})}
+ [li+1,li-1].forEach(k=>{if(items[k]){const p=A[items[k].vars[0]];if(p.type!=='VIDEO'){if(p.preview)new Image().src=U(p.preview);if(TIF.test(p.path)&&SERVER)new Image().src=conv(p);else if(!p.preview)new Image().src=U(p.path)}}})}
 function step(d){const k=li+d;if(k<0||k>=items.length)return;li=k;vi=0;show()}
 function zoom(f,cx,cy){if(cur().type==='VIDEO')return;const r=$('#stage').getBoundingClientRect(),
  mx=(cx==null?0:cx-r.left-r.width/2),my=(cy==null?0:cy-r.top-r.height/2),z2=Math.min(8,Math.max(.1,z*f)),k=z2/z;
@@ -705,7 +708,7 @@ function canvasBlob(a,r,fl){return new Promise((res,rej)=>{const im=new Image();
   const c=document.createElement('canvas');if(rr===90||rr===270){c.width=h;c.height=w}else{c.width=w;c.height=h}
   const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(rr*Math.PI/180);x.scale(fl,1);x.drawImage(im,-w/2,-h/2);
   c.toBlob(b=>b?res(b):rej(new Error('encode')),'image/jpeg',.92)}catch(e){rej(new Error('browser blocked editing local files'))}};
- im.onerror=()=>rej(new Error('image missing'));im.src=U(a.path)})}
+ im.onerror=()=>rej(new Error('image missing'));im.src=fullURL(a)||U(a.path)})}
 function dl(blob,name){const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),20000)}
 async function writeAsset(a,dir){
  const s=segsOf(a.path);let base=s.pop();

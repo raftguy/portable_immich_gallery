@@ -44,6 +44,28 @@ function startServer(opts) {
     const p = cp.spawn(v, [f], {detached: true, stdio: 'ignore'}); p.on('error', () => {}); p.unref();
     send(res, 200, 'ok');
   }
+  // Photos browsers can't show (TIFF): ffmpeg turns them into a JPEG on request. Streamed, never stored.
+  // ?path=library/...tif  &w=400 for a small version (grid tiles); without w the full resolution.
+  let imgBusy = 0; const imgWait = [];
+  const imgSlot = fn => { if (imgBusy < 3) { imgBusy++; fn(); } else imgWait.push(fn); };
+  const imgDone = () => { imgBusy--; const n = imgWait.shift(); if (n) { imgBusy++; n(); } };
+  function image(q, res) {
+    const f = safe(q.get('path')), w = Math.min(8192, Math.max(0, parseInt(q.get('w'), 10) || 0));
+    if (!f || !/\.(tiff?)$/i.test(f) || !fs.existsSync(f)) return send(res, 404, 'not found');
+    imgSlot(() => {
+      let done = false; const fin = () => { if (!done) { done = true; imgDone(); } };
+      const vf = (w ? `scale='min(${w},iw)':-2:flags=lanczos,` : '') + 'format=yuvj444p';
+      const ff = cp.spawn(FFM, ['-nostdin', '-v', 'error', '-i', f, '-frames:v', '1', '-vf', vf, '-q:v', w ? '4' : '2', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'], {stdio: ['ignore', 'pipe', 'pipe']});
+      const chunks = []; let err = '';
+      ff.stdout.on('data', d => chunks.push(d)); ff.stderr.on('data', d => { err += d; });
+      ff.on('error', () => { fin(); if (!res.headersSent) send(res, 500, 'could not start ffmpeg (tools\\ffmpeg\\bin)'); });
+      ff.on('close', code => { fin(); if (res.headersSent) return;
+        const b = Buffer.concat(chunks);
+        if (code !== 0 || !b.length) return send(res, 500, 'convert failed: ' + err.trim().slice(0, 300));
+        res.writeHead(200, {'Content-Type': 'image/jpeg', 'Content-Length': b.length, 'Cache-Control': 'private, max-age=3600'}); res.end(b); });
+      res.on('close', () => { if (!done) ff.kill('SIGKILL'); });
+    });
+  }
   function file(req, res, f) {
     fs.stat(f, (e, st) => {
       if (e || !st.isFile()) return send(res, 404, 'not found');
@@ -77,6 +99,7 @@ function startServer(opts) {
     if (p === '/api/probe') { const f = safe(q.get('path')); if (!f) return send(res, 404, '{}'); return probe(f, (e, m) => send(res, 200, JSON.stringify(m || {}), 'application/json')); }
     if (p === '/live') return live(q, res);
     if (p === '/api/vlc') return vlc(q, res);
+    if (p === '/api/image') return image(q, res);
     const f = safe(p === '/' ? 'START HERE.html' : p.replace(/^\/+/, '')); if (!f) return send(res, 403, 'no');
     file(req, res, f);
   });

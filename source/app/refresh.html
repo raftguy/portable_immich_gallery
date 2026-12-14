@@ -34,7 +34,7 @@ ul{margin:6px 0;padding-left:20px}details summary{cursor:pointer;color:var(--dim
   </details>
  </fieldset>
 
- <fieldset><legend>Information · quick, a few MB at most</legend><div id="g-info"></div></fieldset>
+ <fieldset><legend>Information and small preview images</legend><div id="g-info"></div></fieldset>
  <fieldset><legend>Photos and videos · can be many GB</legend><div id="g-media"></div>
   <p class="note">Files already on the drive are never replaced, moved or deleted, and nothing is added twice. You'll see the download size and can say no before anything downloads.</p></fieldset>
 
@@ -58,7 +58,7 @@ const $=s=>document.querySelector(s);
 const LABELS={info:['Descriptions, dates, favorites, camera details and locations'],people:['People and face boxes'],
  pictures:['People pictures','Small, about 10 KB each'],albums:['Albums','Names, descriptions and which photos are in each album'],tags:['Tags'],
  new:['Download photos and videos added to your albums','Only items added since the last export'],missing:['Re-download originals that are missing from the drive'],
- thumbs:['Fill in missing thumbnails and previews'],verify:['Check existing originals against Immich checksums','Slow: reads every file. Changes nothing, only reports']};
+ thumbs:['Missing, broken or changed thumbnails and previews','Small preview images from Immich (for example TIF files that never had one). Your originals are never touched'],verify:['Check existing originals against Immich checksums','Slow: reads every file. Changes nothing, only reports']};
 const post=(u,b)=>fetch('/api/refresh/'+u,{method:'POST',headers:{'Content-Type':'application/json','X-Gallery':'1'},body:JSON.stringify(b||{})}).then(r=>r.json());
 let INFO=null,timer=null;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));

@@ -74,7 +74,7 @@ def make_gallery(root, st):
     for aid, rel in [("a1", "library/Family/a1.jpg"), ("a3", "library/Family/a3.jpg"), ("a4", "library/Trip/a4.mov")]:
         (out / rel).parent.mkdir(parents=True, exist_ok=True)
         (out / rel).write_text(st["content"][aid])
-        (out / "gallery" / "thumbs" / f"{aid}.webp").write_text("t")
+        (out / "gallery" / "thumbs" / f"{aid}.webp").write_bytes(b"RIFF0000WEBPt")
     mf = {"assets": [
         {"id": "a1", "file": "a1.jpg", "path": "library/Family/a1.jpg", "type": "IMAGE", "takenAt": "2023-07-04T12:00:00Z",
          "description": "old text", "people": [{"name": "Person A"}], "albums": "Family", "stack": None, "downloaded": True},

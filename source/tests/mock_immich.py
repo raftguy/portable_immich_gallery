@@ -88,7 +88,9 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, c, "application/octet-stream")
         m = re.fullmatch(r"/assets/([\w-]+)/thumbnail", p)
         if m:
-            return self.send(200, f"THUMB-{q.get('size')}-{m.group(1)}".encode(),
+            if m.group(1) in ST.get("no_thumb", []):
+                return self.send(404, {"message": "no thumbnail"})
+            return self.send(200, b"\xff\xd8\xff" + f"THUMB-{q.get('size')}-{m.group(1)}".encode(),
                              "image/webp" if q.get("size") == "thumbnail" else "image/jpeg")
         if p == "/faces":
             if mode == "v1":
