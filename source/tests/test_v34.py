@@ -115,5 +115,21 @@ try:
     check("People pictures: 0 would be fetched (0 missing, 0 changed in Immich), 1 already up to date" in txt, "people pictures up to date")
 finally:
     node.terminate(); mock.terminate()
+
+# ---- Immich set to a small preview size: fetched once, then not flagged again (no endless refetching)
+st["preview_size"] = 720; sf.write_text(json.dumps(st))
+(out / "gallery/preview/j1.jpg").write_bytes(jpeg(640, 480))
+mock = subprocess.Popen([sys.executable, str(HERE / "mock_immich.py"), str(PORT), "v3", str(sf), str(LOGF)])
+node = subprocess.Popen(["node", "-e", f"require({json.dumps(str(APP / 'server.js'))}).startServer({{root:{json.dumps(str(out))},port:{GP},settingsDir:{json.dumps(str(T / 's34set'))}}})"])
+time.sleep(1.2)
+try:
+    call(GP, "start", {"server": S, "key": "testkey", "options": dict(ALL, full=False)}); s = wait(GP, answer_confirm=True)
+    txt = "\n".join(s["summary"]); print(txt)
+    check("1 too low-resolution" in txt and "Too low-resolution\" means" in txt and "Immich itself serves 1 of these at a low resolution" in txt, "small Immich preview: explained and remembered")
+    call(GP, "start", {"server": S, "key": "testkey", "options": dict(ALL, full=False), "dryRun": True}); s = wait(GP)
+    txt = "\n".join(s["summary"]); print(txt)
+    check("0 too low-resolution" in txt, "small Immich preview: not flagged again")
+finally:
+    node.terminate(); mock.terminate()
 print("\n", "ALL PASSED" if not fails else f"{len(fails)} FAILED: {fails}")
 sys.exit(1 if fails else 0)

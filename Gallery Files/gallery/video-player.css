@@ -165,3 +165,4 @@ a.vp-link{color:var(--acc,#8fb7c9);word-break:break-all}
 .vp-mi em{white-space:nowrap}
 .vp-menu .vp-opt em{font-size:12px;opacity:.6}
 .vp-video{transition:none}
+.vp-ver{opacity:.45;font-size:11px;padding-top:6px}

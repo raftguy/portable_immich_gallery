@@ -569,7 +569,7 @@ async function runRefresh(job, root, cfg) {
   // thumbnails / previews
   // Made by Immich, so replacing a missing, broken, low-resolution or changed one is safe. Originals are never touched here.
   // Each file is judged by its content: missing, not a complete browser-drawable image, or too small for its job.
-  let thNew = 0, thFail = 0;
+  let thNew = 0, thFail = 0, smallFromImmich = 0;
   const KINDS = [['thumbnail', 'thumbs'], ['preview', 'preview']], okSet = new Set(dlOk);
   const thumbKnown = new Map();         // "id|folder" -> good relative path or null (reused when writing data.js)
   const why = {missing: 0, broken: 0, lowres: 0, changed: 0}, good = {thumbnail: 0, preview: 0}, needTypes = {};
@@ -587,7 +587,9 @@ async function runRefresh(job, root, cfg) {
       if (info.ok && info.w && info.h) {                    // too small for its job? (e.g. a 250px thumbnail saved as the preview)
         const lng = Math.max(info.w, info.h), orig = longOf(a);
         const want = kind === 'preview' ? Math.min(1000, orig ? orig * 0.9 : 1000) : Math.min(150, orig ? orig * 0.9 : 150);
-        if (lng < want) reason = 'lowres';
+        // ...unless this is exactly what Immich served last time (its preview-size setting may be small): no endless refetching
+        const th = (details.get(a.id) || {}).thumbhash || a.thumbhash || '';
+        if (lng < want && !(a.smallOk && a.smallOk[kind] === th + '|' + lng)) reason = 'lowres';
       }
       if (!reason && thumbChanged.has(a.id)) reason = 'changed';
       thumbKnown.set(a.id + '|' + folder, info.ok ? `gallery/${folder}/${a.id}${found}` : null);
@@ -609,6 +611,12 @@ async function runRefresh(job, root, cfg) {
         await fsp.rm(part, {force: true});
         const {ctype} = await api.download(`/assets/${a.id}/thumbnail`, part, {size: kind}, 2);
         const got = await inspectImg(part);
+        if (got.ok && got.w && got.h) {        // remember a small result so it isn't flagged again next time
+          const lng = Math.max(got.w, got.h), orig = longOf(a), th = (details.get(a.id) || {}).thumbhash || a.thumbhash || '';
+          const want = kind === 'preview' ? Math.min(1000, orig ? orig * 0.9 : 1000) : Math.min(150, orig ? orig * 0.9 : 150);
+          if (lng < want) { a.smallOk = Object.assign({}, a.smallOk, {[kind]: th + '|' + lng}); smallFromImmich++; }
+          else if (a.smallOk) { delete a.smallOk[kind]; if (!Object.keys(a.smallOk).length) delete a.smallOk; }
+        }
         if (!got.ok) { const e = new Error('Immich returned something that is not a drawable image'); e.code = 'BADIMG'; throw e; }
         const ext = got.type === 'webp' || ctype.includes('webp') ? '.webp' : '.jpg', fin = path.join(d, a.id + ext);
         await fsp.rename(part, fin);                                     // replaces only Immich-made thumbnail files
@@ -675,6 +683,8 @@ async function runRefresh(job, root, cfg) {
         + (bad ? ` Needing a fix, by file type: ${typesText(needTypes)}.` : ''));
       if (!sel.thumbs && bad - thNeed > 0) S.push(`Not fetched because the box was unticked: ${bad - thNeed}.`);
     }
+    if (!dry && why.lowres) S.push('"Too low-resolution" means the copy on the drive was smaller than the gallery needs: previews under 1,000 pixels on the long edge, thumbnails under 150, or under 90% of the photo itself if the photo is smaller than that.');
+    if (smallFromImmich) S.push(`Immich itself serves ${smallFromImmich} of these at a low resolution, so they were kept and won't be flagged again. To get sharper ones, raise Preview resolution in Immich (Administration > Settings > Image Settings), run Generate Thumbnails (All), then refresh again.`);
     if (Object.keys(noImmich).length) S.push(`Immich has no usable thumbnail or preview for ${noImmichIds.size} item(s): ${typesText(noImmich)}. In Immich, run Administration > Jobs > Generate Thumbnails (Missing), then refresh again.`);
   }
   if (sel.full) {

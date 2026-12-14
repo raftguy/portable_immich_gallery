@@ -116,7 +116,8 @@ class H(BaseHTTPRequestHandler):
                         self.send_response(302); self.send_header("Location", f"/api/assets/{aid}/thumbnail?size=preview"); self.send_header("Content-Length", "0"); self.end_headers(); return
                     return self.send(200, jpeg(6000, 4000, tag), "image/jpeg")
                 if size == "preview":
-                    return self.send(200, jpeg(1440, 960, tag), "image/jpeg")
+                    ps = ST.get("preview_size", 1440)
+                    return self.send(200, jpeg(ps, ps * 2 // 3, tag), "image/jpeg")
                 return self.send(200, webp(375, 250, tag), "image/webp")
             return self.send(200, webp(375, 250, tag) if size == "thumbnail" else jpeg(1440, 960, tag),
                              "image/webp" if size == "thumbnail" else "image/jpeg")
