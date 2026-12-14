@@ -458,6 +458,7 @@ async function runRefresh(job, root, cfg) {
       if (drawable) { fullStat.notNeeded++; return; }
       const cur = a.full && (await inspectImg(path.join(root, a.full)));
       if (cur && cur.ok && !thumbChanged.has(a.id)) { fullStat.have++; return; }
+      if (a.noFullsize && a.noFullsize === (d.thumbhash || a.thumbhash) && !thumbChanged.has(a.id)) { fullStat.noneBefore = (fullStat.noneBefore || 0) + 1; return; }
       const ex = d.exifInfo || a.exifInfo || {};
       fullPlan.push({a, est: Math.round(((+ex.exifImageWidth || 4000) * (+ex.exifImageHeight || 3000)) / 3.5), old: cur && cur.ok ? a.full : null});
     }, (dn, n) => prog('Checking which photos need full-size copies', dn, n));
@@ -634,7 +635,12 @@ async function runRefresh(job, root, cfg) {
         const {ctype} = await api.download(`/assets/${a.id}/thumbnail`, part, {size: 'fullsize'}, 3);
         const got = await inspectImg(part), prevI = a.preview ? await inspectImg(path.join(root, a.preview)) : null;
         // Immich quietly serves the preview when it has no full-size image; don't keep that as a "full-size" copy
-        if (!got.ok || (prevI && prevI.ok && got.w && prevI.w && Math.max(got.w, got.h) <= Math.max(prevI.w, prevI.h))) { await fsp.rm(part, {force: true}); fullNone++; return; }
+        if (!got.ok || (prevI && prevI.ok && got.w && prevI.w && Math.max(got.w, got.h) <= Math.max(prevI.w, prevI.h))) {
+          await fsp.rm(part, {force: true}); fullNone++;
+          a.noFullsize = (details.get(a.id) || {}).thumbhash || a.thumbhash || 'none';   // don't ask again until Immich regenerates it
+          return;
+        }
+        delete a.noFullsize;
         const ext = got.type === 'webp' || ctype.includes('webp') ? '.webp' : '.jpg', rel = `gallery/full/${a.id}${ext}`;
         await fsp.rename(part, path.join(root, rel));
         if (old && old !== rel) await fsp.rm(path.join(root, old), {force: true});
@@ -676,6 +682,7 @@ async function runRefresh(job, root, cfg) {
     if (dry) S.push(`Full-size copies for photos a browser can't show: ${fullPlan.length} would be fetched (roughly ${human(fullBytes)}); ${base}.`);
     else if (fullStat.skipped) S.push('Full-size copies: skipped (you chose not to download).');
     else S.push(`Full-size copies for photos a browser can't show: ${fullNew} fetched; ${base}` + (fullFail ? `; ${fullFail} failed` : '') + '.');
+    if (fullStat.noneBefore) S.push(`Skipped ${fullStat.noneBefore} photo(s) Immich had no full-size image for last time. They're tried again once Immich regenerates them.`);
     if (fullNone) S.push(`Immich has no full-size image for ${fullNone} photo(s), so they show at preview size. Turn on Administration > Settings > Image Settings > Full-size image in Immich, run Generate Thumbnails (All), then refresh again.`);
   }
   if (dry && newCount) S.push(`Files that would be downloaded: ${newCount} new` + (sel.missing ? ` + ${missCount} missing` : ''));
