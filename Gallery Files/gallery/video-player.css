@@ -166,3 +166,5 @@ a.vp-link{color:var(--acc,#8fb7c9);word-break:break-all}
 .vp-menu .vp-opt em{font-size:12px;opacity:.6}
 .vp-video{transition:none}
 .vp-ver{opacity:.45;font-size:11px;padding-top:6px}
+.vp-rotl,.vp-rotr{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;margin-left:-6px}
+.vp-rotl:hover,.vp-rotr:hover{background:rgba(255,255,255,.15)}

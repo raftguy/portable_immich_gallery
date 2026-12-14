@@ -46,7 +46,7 @@ Returned object:
 
 ## Keys (YouTube layout)
 
-Used by the player (returns true): + / - zoom (10% to 800%), Space or K play/pause, J / L back/forward 10 s, Up / Down volume, M mute, F full screen, 0 to 9 jump to 0% to 90%, Home / End, `,` and `.` step one frame while paused, `<` and `>` speed, Ctrl+Left / Ctrl+Right previous/next chapter, Escape only when the settings menu or chapter list is open.
+Used by the player (returns true): R or ] rotate right, [ rotate left, + / - zoom (10% to 800%), Space or K play/pause, J / L back/forward 10 s, Up / Down volume, M mute, F full screen, 0 to 9 jump to 0% to 90%, Home / End, `,` and `.` step one frame while paused, `<` and `>` speed, Ctrl+Left / Ctrl+Right previous/next chapter, Escape only when the settings menu or chapter list is open.
 
 Not used (returns false), so the gallery keeps them: Left / Right (previous / next item), Escape (close viewer), I (info panel), Shift+N / Shift+P (suggested for next/previous item, like YouTube), H, S and everything else.
 
@@ -75,3 +75,7 @@ Play/pause, replay at the end, volume with slider (scroll wheel works on it), cu
 ## Tape video (Digital8 / MiniDV)
 
 `tape-copies/Make better video copies.bat` + `make-video-copies.ps1` go in the drive's top folder (next to START HERE.html). They make MP4 copies in `gallery/playback/...` of every video browsers can't play. Tape video (DV or anything interlaced) is deinterlaced to 60 frames per second, cropped of the black side bars and bottom-edge tape noise, lightly denoised, scaled to the correct 4:3 shape at 720 lines and gently sharpened. Originals are not touched; reruns skip finished files. Needs ffmpeg in tools\ffmpeg\bin.
+
+## Rotation
+
+The player follows the rotation stored in the video file (Chrome/Electron apply it, the live ffmpeg stream keeps or applies it; checked for .mp4, .mov, the stream-copied live stream and the transcoded live stream). For files whose stored rotation is wrong, gear menu > Rotate (or R / ] and [) turns the video in 90 degree steps. It is remembered per video (localStorage `gvp:rot:<asset id>`), fits the turned picture to the window, and works with zoom and Enhance.
