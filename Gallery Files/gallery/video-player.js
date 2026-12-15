@@ -125,7 +125,7 @@
     (document.head || document.documentElement).appendChild(st);
   }
 
-  const VERSION = '1.7';
+  const VERSION = '1.7.1';
   const STAB_STR = {
     jitter: ['Jitter only', 'small shakes, keeps your moves'],
     normal: ['Normal', 'steady handheld look'],
@@ -859,6 +859,8 @@
     function rotateBy(d) {
       rot = ((rot + d) % 360 + 360) % 360;
       if (resumeKey) store.set('rot:' + resumeKey, rot || null);
+      // tell the page, so its thumbnails can turn too
+      try { window.dispatchEvent(new CustomEvent('gallery-video-rotate', { detail: { id: asset.id, key: resumeKey, rotation: rot } })); } catch (e) { /* old browser */ }
       zoomTo(1, null, null, true); showHud(rot ? 'Rotated ' + rot + '\u00b0' : 'Not rotated'); showControls();
       if (!menu.hidden && menuView === 'main') drawMenu();
     }
@@ -1090,5 +1092,7 @@
     return api;
   }
 
-  root.GalleryVideo = { mount, parseChapters, linkify, formatTime, parseTime, version: VERSION };
+  /* the rotation picked in the player for a video (0, 90, 180 or 270), for thumbnails and previews */
+  const rotation = id => ((((+store.get('rot:' + id, 0)) || 0) % 360) + 360) % 360;
+  root.GalleryVideo = { mount, parseChapters, linkify, formatTime, parseTime, rotation, version: VERSION };
 })(window);

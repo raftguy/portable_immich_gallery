@@ -1,6 +1,8 @@
 {
-  "version": "1.3.3",
+  "version": "1.3.4",
   "notes": [
+    "Video tiles and stack thumbnails follow the rotation set in the video player",
+    "Video player 1.7.1",
     "Optional Gyroflow stabilizer (84 MB), installed only when you ask for it from Video jobs",
     "Video jobs: one queue for Stabilize and Clean up, with time estimates and batches",
     "Stabilize shaky videos on demand (gear menu > Stabilize, strengths from Jitter to Tripod). It saves a separate _stabilized copy and never changes the original",

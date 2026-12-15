@@ -99,3 +99,8 @@ Needs `stabilize.js` next to `server.js` (in the app's app.asar and, for the nod
 * `/queue` page: every video from `gallery/data.js` with album/year/name filters, tags for tapes and motion data, per-video and total
   estimates, Add to queue, live queue with progress, time left, pause and remove, and a Finished list.
 * HTTP: `/api/stabilize/{status,info,start,cancel,queue,batch,probe,estimate,clear,pause}`; see the header of stabilize.js.
+
+## Rotation for thumbnails (1.7.1)
+* `GalleryVideo.rotation(id)` returns the rotation picked in the player for that asset id (0/90/180/270; stored as `gvp:rot:<id>`).
+* When the user rotates, the player fires `window` event `gallery-video-rotate` with `detail = {id, key, rotation}`, so a grid can update live.
+* Thumbnail CSS: `transform: rotate(Ndeg)`; for 90/270 in a non-square tile, also `scale(tileW/tileH)` (or the inverse) so it still covers the tile.

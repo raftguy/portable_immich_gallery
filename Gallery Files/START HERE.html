@@ -235,7 +235,11 @@ function postFav(){const st=Date.now();X.fileStamp=st;lsSet(XKEY,X);return fetch
 const saveF=()=>{payload();lsSet(XKEY,X);if(SERVER){clearTimeout(sT);sT=setTimeout(()=>postFav().catch(()=>{}),500);return}unsaved=true;const b=document.getElementById('sfw');if(b)b.classList.add('on')};
 const hkey=a=>a.stack&&S[a.stack.id]?'s:'+a.stack.id:a.id,isHeart=a=>HEARTS.has(hkey(a));
 const xf=id=>{const r=ROT[id]||0,f=FLIP[id]||1;return(r||f<0)?'rotate('+r+'deg) scale('+f+',1)':''};
-const syncXf=id=>document.querySelectorAll('[data-xid="'+id+'"]').forEach(e=>e.style.transform=xf(id));
+/* videos turned in the player (video-player.js keeps the angle in localStorage 'gvp:rot:<id>'); tiles are square, so a plain turn still fills them */
+const vrot=id=>{try{const r=window.GalleryVideo&&GalleryVideo.rotation?GalleryVideo.rotation(id):JSON.parse(localStorage.getItem('gvp:rot:'+id)||'0');return((+r||0)%360+360)%360}catch(e){return 0}};
+const txf=id=>A[id]&&A[id].type==='VIDEO'?(vrot(id)?'rotate('+vrot(id)+'deg)':''):xf(id);
+const syncXf=id=>document.querySelectorAll('[data-xid="'+id+'"]').forEach(e=>e.style.transform=txf(id));
+addEventListener('gallery-video-rotate',e=>{const d=e.detail||{};if(d.id)syncXf(d.id)});
 const hrtHtml=a=>{const on=isHeart(a);return'<span class="hrt'+(on?' on':'')+'" data-h="'+hkey(a)+'" role="button" aria-label="Favorite">'+(on?'\u2665':'\u2661')+'</span>'};
 
 let srcRoot=null,dstDir=null;  /* folder handles (File System Access) */
@@ -366,7 +370,7 @@ function more(){const end=Math.min(items.length,shown+240),f=document.createDocu
   if(grouped()){const g=gkey(it.d);if(g!==lastG){lastG=g;const h=document.createElement('div');h.className='grp';h.textContent=glabel(it.d);f.appendChild(h)}}
   const b=document.createElement('button');b.className='tile';b.dataset.k=k;b.title=a.file;
   try{
-  b.innerHTML=(thumb(a)?'<img loading="lazy" alt="" onerror="__tileErr(this)" data-xid="'+a.id+'"'+(xf(a.id)?' style="transform:'+xf(a.id)+'"':'')+' src="'+thumb(a)+'">':'')+hrtHtml(a)+(a.type==='VIDEO'?'<span class="pill l">&#9654; '+dur(a.duration)+'</span>':'')+(it.vars.length>1?'<span class="pill r">+'+(it.vars.length-1)+'</span>':'');
+  b.innerHTML=(thumb(a)?'<img loading="lazy" alt="" onerror="__tileErr(this)" data-xid="'+a.id+'"'+(txf(a.id)?' style="transform:'+txf(a.id)+'"':'')+' src="'+thumb(a)+'">':'')+hrtHtml(a)+(a.type==='VIDEO'?'<span class="pill l">&#9654; '+dur(a.duration)+'</span>':'')+(it.vars.length>1?'<span class="pill r">+'+(it.vars.length-1)+'</span>':'');
   }catch(err){bad++;badMsg=badMsg||String(err&&err.message||err);console.error('Could not draw',a&&a.file,err);b.innerHTML='<span class="pill l" style="max-width:90%;overflow:hidden">'+esc(a&&a.file||'?')+'</span>'}
   f.appendChild(b)}
  shown=end;$('#grid').appendChild(f);
@@ -677,7 +681,7 @@ function show(keep){tok++;killVP();CHAPS=[];const it=items[li],a=cur(),o=$('#obj
  $('#fb').style.display=(!vid&&(nf||!anyFaces()))?'':'none';$('#fb').classList.toggle('dim',!vid&&!nf);$('#fb').title=nf?'Show face boxes  f':anyFaces()?'No faces found in this photo':'No face data yet: click to get it from Immich';
  $('#prev').disabled=li<=0;$('#next').disabled=li>=items.length-1;
  syncHearts();
- $('#vars').innerHTML=it.vars.length>1?it.vars.map((id,j)=>'<button class="ch'+(j===vi?' on':'')+'" data-j="'+j+'" title="'+esc(A[id].file)+'"><img data-xid="'+id+'"'+(xf(id)?' style="transform:'+xf(id)+'"':'')+' src="'+thumb(A[id])+'" alt=""></button>').join(''):'';
+ $('#vars').innerHTML=it.vars.length>1?it.vars.map((id,j)=>'<button class="ch'+(j===vi?' on':'')+'" data-j="'+j+'" title="'+esc(A[id].file)+'"><img data-xid="'+id+'"'+(txf(id)?' style="transform:'+txf(id)+'"':'')+' src="'+thumb(A[id])+'" alt=""></button>').join(''):'';
  $('#bot').classList.toggle('none',it.vars.length<2);
  renderInfo();
  [li+1,li-1].forEach(k=>{if(items[k]){const p=A[items[k].vars[0]];if(p.type!=='VIDEO'){if(p.preview)new Image().src=U(p.preview);if(p.full)new Image().src=U(p.full);else if(SERVER&&NOGO.has(extOf(p)))new Image().src=conv(p);else if(!p.preview)new Image().src=U(p.path)}}})}
