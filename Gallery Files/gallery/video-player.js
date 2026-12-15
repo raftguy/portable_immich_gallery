@@ -125,7 +125,13 @@
     (document.head || document.documentElement).appendChild(st);
   }
 
-  const VERSION = '1.5';
+  const VERSION = '1.6';
+  const STAB_STR = {
+    jitter: ['Jitter only', 'small shakes, keeps your moves'],
+    normal: ['Normal', 'steady handheld look'],
+    strong: ['Strong', 'very smooth, like a gimbal'],
+    tripod: ['Tripod', 'locked still; only if you stood still']
+  };
   const ZMIN = 0.1, ZMAX = 8;
   const SIZES = { fit: 'Fit to screen', x2: 'Up to 2x', native: 'Actual size' };
   const SIZE_HINT = { fit: 'fills the window', x2: 'less blur for small videos', native: '1 video pixel = 1 screen pixel' };
@@ -529,7 +535,12 @@
     /* ---- settings menu (speed, loop) ---- */
     const speedLabel = r => r === 1 ? 'Normal' : String(r);
     function drawMenu() {
-      if (menuView === 'size') {
+      if (menuView === 'stab') {
+        const cur = store.get('stabStr', 'normal');
+        menu.innerHTML = '<button class="vp-mi vp-mh" data-a="back">' + icon(P.chevL) + '<span>' + (stabRedo ? 'Redo stabilize' : 'Stabilize') + ': strength</span></button>' +
+          Object.keys(STAB_STR).map(k => '<button class="vp-mi vp-opt' + (k === cur ? ' vp-on' : '') + '" data-stab="' + k + '">' + icon(P.check, 'vp-ck') + '<span>' + STAB_STR[k][0] + '</span><em>' + STAB_STR[k][1] + '</em></button>').join('') +
+          '<div class="vp-mnote">Makes a steadier copy in the background, saved next to the original as name_stabilized. About 1.7x the video\'s length.</div>';
+      } else if (menuView === 'size') {
         menu.innerHTML = '<button class="vp-mi vp-mh" data-a="back">' + icon(P.chevL) + '<span>Size</span></button>' +
           Object.keys(SIZES).map(k => '<button class="vp-mi vp-opt' + (k === sizeMode ? ' vp-on' : '') + '" data-size="' + k + '">' + icon(P.check, 'vp-ck') + '<span>' + SIZES[k] + '</span><em>' + SIZE_HINT[k] + '</em></button>').join('') +
           '<div class="vp-mnote">Zoom from 10% to 800% with the mouse wheel, the zoom buttons or + and -. Drag to move around when zoomed in.</div>';
@@ -545,7 +556,8 @@
           (stabPath && stab ? '<button class="vp-mi" data-a="stab">' + icon(P.stab) + '<span>Stabilize</span>' +
             (stab.state === 'done' ? '<em>' + (showingStab ? 'On' : 'Off') + '</em><i class="vp-tog' + (showingStab ? ' vp-on' : '') + '"></i>' :
              stab.state === 'running' || stab.state === 'queued' ? '<em>' + (stab.state === 'queued' ? 'Waiting' : 'Working ' + Math.round(stab.progress * 100) + '%') + '</em><i class="vp-stabx" data-a="stabx" title="Stop">' + icon(P.close, 'vp-sm') + '</i>' :
-             stab.state === 'failed' ? '<em>Failed, try again</em>' : '<em>Make a steady copy</em>') + '</button>' : '') +
+             stab.state === 'failed' ? '<em>Failed, try again</em>' + icon(P.chevR, 'vp-sm') : '<em>Make a steady copy</em>' + icon(P.chevR, 'vp-sm')) + '</button>' +
+            (stab.state === 'done' ? '<button class="vp-mi" data-a="stabredo">' + icon(P.stab) + '<span>Redo stabilize</span><em>' + (STAB_STR[stab.strength] || [''])[0] + '</em>' + icon(P.chevR, 'vp-sm') + '</button>' : '') : '') +
           '<button class="vp-mi" data-a="enh" role="menuitemcheckbox" aria-checked="' + enhance + '">' + icon(P.tune) + '<span>Enhance picture</span><i class="vp-tog' + (enhance ? ' vp-on' : '') + '"></i></button>' +
           (chapters.length ? '<button class="vp-mi" data-a="chapters">' + icon(P.list) + '<span>Chapters</span><em>' + chapters.length + '</em>' + icon(P.chevR, 'vp-sm') + '</button>' : '') +
           '<div class="vp-mnote vp-ver">Video player ' + VERSION + '</div>';
@@ -564,6 +576,12 @@
       const ri = e.target.closest('[data-a=rotl],[data-a=rotr]');
       if (ri) { rotateBy(ri.dataset.a === 'rotl' ? -90 : 90); return; }
       const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.stab) {
+        store.set('stabStr', b.dataset.stab);
+        if (stabRedo && showingStab) showStab(false, true);            // let go of the old copy so it can be replaced
+        stabAction('start', '&strength=' + b.dataset.stab + (stabRedo ? '&redo=1' : ''));
+        showHud('Stabilizing in the background (' + STAB_STR[b.dataset.stab][0] + ')'); toggleMenu(false); return;
+      }
       if (b.dataset.size) { setSize(b.dataset.size); menuView = 'main'; drawMenu(); return; }
       if (b.dataset.r) { setRate(+b.dataset.r); menuView = 'main'; drawMenu(); return; }
       const a = b.dataset.a;
@@ -571,7 +589,8 @@
       else if (a === 'back') { menuView = 'main'; drawMenu(); }
       else if (a === 'loop') { v.loop = !v.loop; drawMenu(); }
       else if (a === 'rot') { rotateBy(90); }
-      else if (a === 'stab') { if (stab && stab.state === 'done') showStab(!showingStab); else if (stab && (stab.state === 'none' || stab.state === 'failed')) { stabAction('start'); showHud('Stabilizing in the background'); } }
+      else if (a === 'stab') { if (stab && stab.state === 'done') showStab(!showingStab); else if (stab && (stab.state === 'none' || stab.state === 'failed')) { stabRedo = false; menuView = 'stab'; drawMenu(); } }
+      else if (a === 'stabredo') { stabRedo = true; menuView = 'stab'; drawMenu(); }
       else if (a === 'size') { menuView = 'size'; drawMenu(); }
       else if (a === 'enh') { setEnhance(!enhance); drawMenu(); }
       else if (a === 'chapters') { toggleMenu(false); togglePanel(true); }
@@ -950,7 +969,7 @@
     const stabPath = ctx.server && asset.path && !/_stabilized\.[^./]+$/i.test(asset.path) ? asset.path : '';
     const stabUrl = what => '/api/stabilize/' + what + '?path=' + encodeURIComponent(stabPath);
     const encPath = rel => rel.split('/').map(encodeURIComponent).join('/');
-    let stab = null, stabPoll = 0, showingStab = false;
+    let stab = null, stabPoll = 0, showingStab = false, stabRedo = false;
     const stabPref = () => store.get('stab:' + resumeKey, true) !== false;
     function stabSet(st) {
       const was = stab && stab.state;
@@ -965,7 +984,7 @@
       if (!stabPath) return Promise.resolve();
       return fetch(stabUrl('status')).then(r => r.ok ? r.json() : null).then(stabSet).catch(() => stabSet(null));
     }
-    function stabAction(what) { fetch(stabUrl(what), { method: 'POST' }).then(r => r.ok ? r.json() : null).then(stabSet).catch(() => {}); }
+    function stabAction(what, extra) { fetch(stabUrl(what) + (extra || ''), { method: 'POST' }).then(r => r.ok ? r.json() : null).then(stabSet).catch(() => {}); }
     function stabChip() {
       const c = stabChipEl;
       if (!stab || stab.state === 'none') { c.hidden = true; return; }
@@ -975,15 +994,15 @@
         stab.state === 'failed' ? 'Stabilize failed' : stab.state === 'queued' ? 'Stabilize: waiting' : 'Stabilizing ' + Math.round(stab.progress * 100) + '%';
       c.dataset.tip = stab.state === 'done' ? 'Switch between the stabilized copy and the original' : 'Settings > Stabilize';
     }
-    function showStab(on) {
+    function showStab(on, keepPref) {
       if (!stab || stab.state !== 'done') return;
       const t = getT(), playing = !v.paused || (v.readyState === 0 && autoplay);
-      showingStab = !!on; store.set('stab:' + resumeKey, on ? null : false);
+      showingStab = !!on; if (!keepPref) store.set('stab:' + resumeKey, on ? null : false);
       if (frameVid) { frameVid.remove(); frameVid = null; }
       resumeAt = t; quietResume = true;
       if (on) {
         live = false; liveBase = 0; el.classList.remove('vp-live', 'vp-failed'); dead = false;
-        sources.length = 0; sources.push(encPath(stab.out)); origSources.forEach(x => sources.push(x)); srcIdx = 0;
+        sources.length = 0; sources.push(encPath(stab.out) + '?v=' + Date.now()); origSources.forEach(x => sources.push(x)); srcIdx = 0;
         msgEl.hidden = true; v.src = sources[0]; v.load(); if (playing) playSafe();
       } else { startOriginal(); if (!playing) v.pause(); }
       stabChip();
@@ -997,7 +1016,7 @@
       let started = false;
       const go = () => {
         if (started || api.destroyed) return; started = true;
-        if (stab && stab.state === 'done' && stabPref()) { showingStab = true; sources.length = 0; sources.push(encPath(stab.out)); origSources.forEach(x => sources.push(x)); setSource(sources[0]); stabChip(); }
+        if (stab && stab.state === 'done' && stabPref()) { showingStab = true; sources.length = 0; sources.push(encPath(stab.out) + '?v=' + Date.now()); origSources.forEach(x => sources.push(x)); setSource(sources[0]); stabChip(); }
         else startOriginal();
       };
       stabRefresh().then(go); setTimeout(go, 600);

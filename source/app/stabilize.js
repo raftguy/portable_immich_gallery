@@ -12,6 +12,8 @@
    copied over and the file's modified date set to the original's, so it can be uploaded to Immich later.
    Rotation is applied to the picture itself, so the copy needs no rotation flag. The original is never changed.
 
+   Strength (?strength=): jitter | normal (default) | strong | tripod.   ?redo=1 replaces an existing copy (the old one stays until the new one is finished).
+
    HTTP (all take ?path=<path relative to the gallery root, e.g. library/2024/movie001.mov>):
      GET  /api/stabilize/status   {state: none|queued|running|done|failed, progress 0..1, out, method, error}
      POST /api/stabilize/start    starts (or joins) the job, returns the status
@@ -20,6 +22,14 @@
 const fs = require('fs'), path = require('path'), cp = require('child_process'), os = require('os'), crypto = require('crypto');
 
 const KEEP_EXT = /^\.(mov|mp4|m4v)$/i;
+/* Strength: how much of the camera movement is kept. smoothing = frames averaged each side of the current one
+   (a slow, deliberate pan survives; quick shake is removed). tripod = lock the framing to the first frame. */
+const STRENGTH = {
+  jitter: {smoothing: 6,  optzoom: 2, label: 'Jitter only'},
+  normal: {smoothing: 20, optzoom: 2, label: 'Normal'},
+  strong: {smoothing: 45, optzoom: 2, label: 'Strong'},
+  tripod: {smoothing: 0,  optzoom: 1, tripod: 1, label: 'Tripod'}
+};
 const FMT = {'.mov': 'mov', '.mp4': 'mp4', '.m4v': 'mp4'};
 
 function createStabilize({root, ffmpeg, ffprobe}) {
@@ -43,10 +53,21 @@ function createStabilize({root, ffmpeg, ffprobe}) {
     return new Promise(res => cp.execFile(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', src],
       {timeout: 30000, windowsHide: true}, (e, out) => res(+String(out).trim() || 0)));
   }
+  // which strength an existing copy was made with (read once from its comment tag, then remembered)
+  const made = new Map();
+  function madeWith(out) {
+    let mt = 0; try { mt = fs.statSync(out).size; } catch (e) { return null; }
+    const c = made.get(out); if (c && c.key === mt) return c.strength;
+    made.set(out, {key: mt, strength: null});
+    cp.execFile(ffprobe, ['-v', 'error', '-show_entries', 'format_tags=comment', '-of', 'default=nw=1:nk=1', out], {timeout: 20000, windowsHide: true}, (e, o) => {
+      const m = /strength: (\w+)/.exec(String(o)); made.set(out, {key: mt, strength: m ? m[1] : 'normal'});
+    });
+    return null;
+  }
   function status(src) {
     const j = jobs.get(src), out = outFor(src);
-    if (j && j.state !== 'done') return {state: j.state, progress: j.progress, method: j.method, error: j.error, out: relOf(out)};
-    if (fs.existsSync(out)) return {state: 'done', progress: 1, out: relOf(out), method: j && j.method};
+    if (j && j.state !== 'done') return {state: j.state, progress: j.progress, method: j.method, error: j.error, strength: j.strength, out: relOf(out)};
+    if (fs.existsSync(out)) return {state: 'done', progress: 1, out: relOf(out), method: j && j.method, strength: (j && j.strength) || madeWith(out)};
     return {state: 'none', progress: 0, out: relOf(out)};
   }
   // runs ffmpeg, reporting progress from -progress pipe:1 (out_time_us) as a fraction of dur
@@ -70,7 +91,7 @@ function createStabilize({root, ffmpeg, ffprobe}) {
     });
   }
   async function run(src) {
-    const job = jobs.get(src), out = outFor(src), part = partFor(out), ext = path.extname(out).toLowerCase();
+    const job = jobs.get(src), S = STRENGTH[job.strength] || STRENGTH.normal, out = outFor(src), part = partFor(out), ext = path.extname(out).toLowerCase();
     const trf = 'gvp-stab-' + crypto.createHash('md5').update(src).digest('hex').slice(0, 12) + '.trf';   // in os.tmpdir() (ffmpeg's cwd), so no path escaping
     job.state = 'running'; job.progress = 0;
     try {
@@ -80,16 +101,25 @@ function createStabilize({root, ffmpeg, ffprobe}) {
       const enc = ['-map', '0:v:0', '-map', '0:a?', '-map_metadata', '0',
         '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
         '-c:a', 'aac', '-b:a', '256k',
-        '-metadata', 'comment=Stabilized copy of ' + path.basename(src),
+        '-metadata', 'comment=Stabilized copy of ' + path.basename(src) + ' (strength: ' + job.strength + ', ' + job.method + ')',
         '-movflags', '+faststart+use_metadata_tags', '-f', FMT[ext] || 'mp4', part];
       if (vs) {
-        await ff(job, ['-i', src, '-map', '0:v:0', '-vf', 'vidstabdetect=shakiness=6:accuracy=12:result=' + trf, '-f', 'null', '-'], dur, 0, 0.3);
+        // careful motion analysis: fine search steps, keeps low-contrast areas, more shake allowed for handheld DSLR
+        await ff(job, ['-i', src, '-map', '0:v:0', '-vf', 'vidstabdetect=shakiness=8:accuracy=15:stepsize=4:mincontrast=0.2' + (S.tripod ? ':tripod=1' : '') + ':result=' + trf, '-f', 'null', '-'], dur, 0, 0.35);
         if (job.cancelled) throw new Error('cancelled');
-        await ff(job, ['-i', src, '-vf', 'vidstabtransform=input=' + trf + ':smoothing=15:optzoom=1:zoomspeed=0.25:interpol=bicubic,unsharp=5:5:0.6:3:3:0.3'].concat(enc), dur, 0.3, 0.7);
+        // gaussian path smoothing keeps deliberate pans; optzoom=2 adapts the zoom per shot so edges stay filled without over-cropping
+        const tv = 'vidstabtransform=input=' + trf + (S.tripod ? ':tripod=1' : ':smoothing=' + S.smoothing + ':optalgo=gauss') +
+          ':optzoom=' + S.optzoom + ':zoomspeed=0.2:interpol=bicubic';
+        await ff(job, ['-i', src, '-vf', tv + ',unsharp=5:5:0.6:3:3:0.3'].concat(enc), dur, 0.35, 0.65);
       } else {
         await ff(job, ['-i', src, '-vf', 'deshake=rx=32:ry=32,unsharp=5:5:0.6:3:3:0.3'].concat(enc), dur, 0, 1);
       }
-      fs.renameSync(part, out);
+      // replacing an older copy: on Windows it can still be open for a moment (the player streaming it), so retry briefly
+      for (let i = 0; ; i++) {
+        try { fs.renameSync(part, out); break; }
+        catch (e) { if (i >= 20 || !fs.existsSync(out)) throw e; await new Promise(r => setTimeout(r, 500)); }
+      }
+      made.delete(out);
       try { const st = fs.statSync(src); fs.utimesSync(out, st.atime, st.mtime); } catch (e) { /* keep going */ }
       job.state = 'done'; job.progress = 1;
     } catch (e) {
@@ -106,10 +136,11 @@ function createStabilize({root, ffmpeg, ffprobe}) {
     running = queue.shift();
     run(running);
   }
-  function start(src) {
+  function start(src, strength, redo) {
+    strength = STRENGTH[strength] ? strength : 'normal';
     const s = status(src);
-    if (s.state === 'done' || s.state === 'queued' || s.state === 'running') return s;
-    jobs.set(src, {state: 'queued', progress: 0, method: null, error: null, proc: null, cancelled: false});
+    if (s.state === 'queued' || s.state === 'running' || (s.state === 'done' && !redo)) return s;
+    jobs.set(src, {state: 'queued', progress: 0, method: null, error: null, proc: null, cancelled: false, strength});
     queue.push(src); pump();
     return status(src);
   }
@@ -131,7 +162,7 @@ function createStabilize({root, ffmpeg, ffprobe}) {
     if (/_stabilized\.[^.]+$/i.test(src)) return send(400, {error: 'already a stabilized copy'});
     if (p === '/api/stabilize/status') return send(200, status(src));
     if (req.method !== 'POST') return send(405, {error: 'use POST'});
-    if (p === '/api/stabilize/start') return send(200, start(src));
+    if (p === '/api/stabilize/start') return send(200, start(src, q.get('strength'), q.get('redo') === '1'));
     if (p === '/api/stabilize/cancel') return send(200, cancel(src));
     return send(404, {error: 'unknown'});
   };
