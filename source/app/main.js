@@ -28,6 +28,6 @@ app.whenReady().then(async () => {
     rw.loadURL(home + '/refresh'); rw.on('closed', () => { rw = null; if (mtime() !== t0) w.webContents.reload(); });
   }
   w.loadURL(home + '/');
-  w.webContents.setWindowOpenHandler(({url}) => { if (url.startsWith(home + '/refresh')) { openRefresh(); return {action: 'deny'}; } if (url.startsWith(home)) return {action: 'allow'}; shell.openExternal(url); return {action: 'deny'}; });
+  w.webContents.setWindowOpenHandler(({url}) => { if (url.startsWith(home + '/refresh')) { openRefresh(); return {action: 'deny'}; } if (url.startsWith(home + '/queue')) return {action: 'allow', overrideBrowserWindowOptions: {width: 1060, height: 860, backgroundColor: '#1c1e22', autoHideMenuBar: true, title: 'Video jobs'}}; if (url.startsWith(home)) return {action: 'allow'}; shell.openExternal(url); return {action: 'deny'}; });
 });
 app.on('window-all-closed', () => app.quit());

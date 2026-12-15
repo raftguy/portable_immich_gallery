@@ -24,6 +24,8 @@ Gallery Files/tools/ffmpeg/*
 Gallery Files/tools/VideoLAN/*
 !Gallery Files/tools/VideoLAN/README.txt
 Gallery Files/tools/python/
+Gallery Files/tools/stabilize/
+Gallery Files/tools/gyroflow/
 Gallery Files/tools/update/backup/
 Gallery Files/tools/update/installed.json
 Gallery Files/tools/update/update-log.txt

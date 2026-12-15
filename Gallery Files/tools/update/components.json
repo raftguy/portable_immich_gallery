@@ -13,5 +13,16 @@
       "ffmpeg-8.1.2-essentials_build/bin/ffprobe.exe": "tools/ffmpeg/bin/ffprobe.exe",
       "ffmpeg-8.1.2-essentials_build/LICENSE": "tools/ffmpeg/LICENSE.txt"
     }
+  },
+  "gyroflow": {
+    "about": "Gyroflow stabilizes videos using the camera's motion data. Optional and only installed when asked for (from Video jobs).",
+    "onDemand": true,
+    "version": "1.7.1",
+    "source": "Gyroflow official release on GitHub (GPL-3.0)",
+    "url": "https://github.com/gyroflow/gyroflow/releases/download/v1.7.1/Gyroflow-windows64.zip",
+    "sha256": "e882319e0455c452dd7c4dd69433d32bfd8271ba20fcf7f01ec9af669487b3d9",
+    "size": 84144696,
+    "extractTo": "tools/gyroflow",
+    "detect": "Gyroflow.exe"
   }
 }

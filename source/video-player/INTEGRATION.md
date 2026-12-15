@@ -83,3 +83,19 @@ The player follows the rotation stored in the video file (Chrome/Electron apply 
 ## Stabilize (app / server only)
 
 Needs `stabilize.js` next to `server.js` (in the app's app.asar and, for the node server, in tools/server/). Gear menu > Stabilize > pick a strength (Jitter only / Normal / Strong / Tripod) starts a background job; "Redo stabilize" replaces an existing copy with another strength. Detection uses shakiness=8, accuracy=15, stepsize=4, mincontrast=0.2; the transform uses gaussian path smoothing (6/20/45 frames each side, or tripod lock) with adaptive zoom (optzoom=2). It is a background job in the app (ffmpeg vidstab two-pass, or deshake if vidstab is missing; one job at a time, others wait in a queue). Progress shows in a chip next to the time. The copy is saved next to the original as `<name>_stabilized.<ext>` (.mov/.mp4/.m4v keep their extension, other formats become .mp4), H.264 crf 18 + AAC, with the original's metadata (creation date, location, make/model and other container tags) and file modified date copied, ready to upload to Immich. When it is done the player switches to it; the chip (Stabilized / Original) or the menu toggle switches back and forth, remembered per video. Original files are never changed. Endpoints: GET /api/stabilize/status, POST /api/stabilize/start, POST /api/stabilize/cancel, each with ?path=<path relative to the gallery root>.
+
+## Video jobs: Stabilize, Clean up, queue (player 1.7, app stabilize.js + queue.html)
+
+* One job system (`stabilize.js`) runs **Stabilize** (`name_stabilized.ext`) and **Clean up** (`name_edited.ext`) one at a time.
+  Copies keep the original's metadata and file date. The queue is saved in `tools/stabilize/queue.json` and resumes when
+  the app starts; `speed.json` holds the learned speed of this computer, `probe.json` caches video facts. Keep `tools/stabilize/`
+  out of release zips (it is per drive) and leave it alone on update.
+* Clean up (Digital8/DV, other interlaced or SD video): bwdif deinterlace (60 fps, 30 fps, or 60 fps + stabilize), crop tape edges,
+  deblock, hqdn3d, colour smoothing for DV's 4:1:1 chroma, square pixels at 960x720 / 1280x720, BT.601 -> BT.709.
+* Gyroflow: offered as a Stabilize strength only when the file has motion data (GoPro/Sony/DJI/Insta360/camm tracks, or a known
+  camera model) and Gyroflow is installed in `tools/gyroflow/` (Gyroflow.exe there or one folder down, as the release zip unpacks).
+* Player gear menu: Stabilize / Clean up old video rows with time estimates per option, "N% · X min left" on the chip,
+  an Original / Stabilized / Cleaned up switch (chip click cycles), and **Video jobs**, which opens `/queue`.
+* `/queue` page: every video from `gallery/data.js` with album/year/name filters, tags for tapes and motion data, per-video and total
+  estimates, Add to queue, live queue with progress, time left, pause and remove, and a Finished list.
+* HTTP: `/api/stabilize/{status,info,start,cancel,queue,batch,probe,estimate,clear,pause}`; see the header of stabilize.js.

@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Video jobs</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Video jobs page of the Family Gallery app (served at /queue by server.js, works with stabilize.js).
+     Pick many videos, see how long they will take, add them to the queue, and watch the queue run. -->
+<style>
+:root{--bg:#1c1e22;--panel:#25282d;--line:#3a3e45;--text:#e8e9eb;--dim:#9aa0a8;--acc:#4f8cff;--ok:#3fb27f;--warn:#e0a43a;--bad:#e06464}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:20px 24px 30px}h1{font-size:20px;margin:0 0 2px}.sub{color:var(--dim);margin:0 0 14px}
+section{border:1px solid var(--line);border-radius:10px;background:var(--panel);margin:0 0 14px;padding:12px 16px}
+h2{font-size:13px;margin:0 0 8px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;font-weight:600;display:flex;align-items:center;gap:10px}
+h2 .sp{flex:1}
+button{background:#33373e;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px 13px;font:inherit;cursor:pointer}button:hover{background:#3c4048}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.pri:hover{filter:brightness(1.1)}button:disabled{opacity:.5;cursor:default}
+button.x{padding:2px 8px;border-radius:50%;background:none;border-color:transparent;color:var(--dim)}button.x:hover{background:#3c4048;color:var(--text)}
+select,input[type=search]{background:#16181b;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px 9px;font:inherit}
+input[type=search]{min-width:200px}input[type=checkbox]{accent-color:var(--acc);width:15px;height:15px;margin:0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0}.row label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.note{color:var(--dim);font-size:12.5px}.good{color:var(--ok)}.badc{color:var(--bad)}.warnc{color:var(--warn)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #30343a;white-space:nowrap}
+th{color:var(--dim);font-weight:500;font-size:12.5px;position:sticky;top:0;background:var(--panel);z-index:1}
+td.name{white-space:normal;word-break:break-all;max-width:420px}th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
+.list{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+tr.off td{opacity:.45}tr:hover td{background:#2b2f35}
+.tag{display:inline-block;font-size:11px;padding:0 6px;border-radius:9px;border:1px solid var(--line);color:var(--dim);margin-left:4px}
+.tag.t{border-color:#6a5a2d;color:var(--warn)}.tag.m{border-color:#2d5a6a;color:#7fc8e0}.tag.c{border-color:#2d6a48;color:var(--ok)}.tag.q{border-color:#2d4a7a;color:#8fb3ff}
+.bar{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-top:10px;flex-wrap:wrap}
+#sum{font-size:14px}#sum b{font-weight:600}
+.job{display:grid;grid-template-columns:1fr 170px 120px 30px;gap:12px;align-items:center;padding:8px 2px;border-bottom:1px solid #30343a}
+.job:last-child{border-bottom:0}.job .n{min-width:0}.job .n div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.job .n small{color:var(--dim)}
+.prog{height:8px;background:#16181b;border-radius:5px;overflow:hidden;border:1px solid var(--line)}.prog>div{height:100%;width:0;background:var(--acc);transition:width .4s}
+.job .t{font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px;text-align:right}
+.job.run .t{color:var(--text)}.empty{color:var(--dim);padding:8px 2px}
+details summary{cursor:pointer;color:var(--dim);margin-top:4px}
+</style></head><body><main>
+<h1>Video jobs</h1>
+<p class="sub">Stabilize or clean up videos in the background, one at a time. Each copy is saved next to its original
+(<i>name_stabilized</i> or <i>name_edited</i>) with the original's date, place and camera details, ready to upload to Immich.
+The originals are never changed. The queue carries on the next time the app starts.</p>
+
+<section id="qsec">
+  <h2>Queue <span class="sp"></span><span id="qtotal" style="text-transform:none;letter-spacing:0;color:var(--text);font-size:13.5px"></span>
+    <button id="pause" title="Finish the current video, then wait">Pause</button></h2>
+  <div id="qlist"><div class="empty">Loading…</div></div>
+  <details id="hist"><summary>Finished <span id="hcount"></span></summary><div id="hlist"></div>
+    <div class="row"><button id="clear">Clear this list</button><span class="note">Only clears the list. Copies stay on the drive.</span></div></details>
+</section>
+
+<section>
+  <h2>Add videos</h2>
+  <div class="row">
+    <select id="what" title="What to do">
+      <optgroup label="Stabilize (saved as name_stabilized)">
+        <option value="stabilize:jitter">Stabilize: Jitter only (small shakes, keeps all movement)</option>
+        <option value="stabilize:normal" selected>Stabilize: Normal (handheld walking, steady pans)</option>
+        <option value="stabilize:strong">Stabilize: Strong (very shaky, slow movement only)</option>
+        <option value="stabilize:tripod">Stabilize: Tripod (locks the framing)</option>
+        <option value="stabilize:gyroflow" id="optGyro" hidden>Stabilize: Gyroflow (camera motion sensor; other files skipped)</option>
+      </optgroup>
+      <optgroup label="Clean up tapes (saved as name_edited)">
+        <option value="cleanup:60">Clean up: smooth motion, 60 fps (Digital8 / DV, interlaced)</option>
+        <option value="cleanup:30">Clean up: film-like, 30 fps</option>
+        <option value="cleanup:60s">Clean up: 60 fps and stabilize</option>
+      </optgroup>
+    </select>
+    <label><input type="checkbox" id="redo"> Redo videos that already have a copy</label>
+  </div>
+  <div class="row">
+    <input type="search" id="q" placeholder="Filter by name…">
+    <select id="album"><option value="">All albums</option></select>
+    <select id="year"><option value="">All years</option></select>
+    <label title="Digital8 / DV tapes, other interlaced video and old low-resolution video"><input type="checkbox" id="onlyTape"> Only tapes and old low-res video</label>
+    <label id="onlyMotionL" hidden><input type="checkbox" id="onlyMotion"> Only files with motion data</label>
+    <label><input type="checkbox" id="hideDone" checked> Hide videos that already have this copy</label>
+  </div>
+  <div class="note" id="probeNote"></div>
+  <div class="list"><table><thead><tr><th style="width:28px"><input type="checkbox" id="all" title="Select all shown"></th><th>Video</th><th>Date</th><th class="num">Length</th><th class="num">Size</th><th class="num">Estimate</th></tr></thead>
+    <tbody id="rows"></tbody></table></div>
+  <div class="bar"><div id="sum"></div><div><button id="none">Select none</button> <button class="pri" id="add" disabled>Add to queue</button></div></div>
+  <p class="note" id="estNote"></p>
+</section>
+</main>
+<script src="/gallery/data.js"></script>
+<script>
+'use strict';
+(function () {
+  const $ = s => document.querySelector(s), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const api = (p, body) => fetch('/api/stabilize/' + p, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: body === null ? '' : JSON.stringify(body)})
+    .then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)));
+  const M = window.MANIFEST || {assets: [], albums: []};
+  const COPY = /_(stabilized|edited)\.[^./]+$/i;
+  const vids = (M.assets || []).filter(a => a.type === 'VIDEO' && a.path && !COPY.test(a.path));
+  const parseDur = d => { if (typeof d === 'number') return d; const m = /^(\d+):(\d+):(\d+(?:\.\d+)?)$/.exec(d || ''); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : 0; };
+  const albumsOf = {}; (M.albums || []).forEach(al => (al.assets || []).forEach(id => { (albumsOf[id] = albumsOf[id] || []).push(al.name); }));
+  vids.forEach(a => { a._dur = parseDur(a.duration); a._year = (a.takenAt || '').slice(0, 4); a._albums = albumsOf[a.id] || (typeof a.albums === 'string' ? a.albums.split(/\s*,\s*/) : []); });
+  vids.sort((a, b) => (b.takenAt || '').localeCompare(a.takenAt || ''));
+
+  // time: "45 s", "12 min", "2 h 5 min"
+  function fmtLeft(s) {
+    s = Math.round(s || 0);
+    if (s < 60) return s <= 0 ? '' : (s < 10 ? 'under 10 s' : Math.ceil(s / 5) * 5 + ' s');
+    const m = Math.round(s / 60); if (m < 60) return m + ' min';
+    const h = Math.floor(m / 60), r = m % 60; if (h >= 48) return Math.round(h / 24) + ' days';
+    return h + ' h' + (r ? ' ' + r + ' min' : '');
+  }
+  const fmtDur = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+  const base = p => p.split('/').pop();
+
+  /* ---------- estimates (same model as stabilize.js) ---------- */
+  let speeds = {vidstab: 1.8, deshake: 1.0, clean: 1.6, cleanstab: 2.4, gyroflow: 0.8}, vidstabOk = true, gyroOk = false;
+  const probes = {};
+  function method(kind, s) { return kind === 'cleanup' ? (s === '60s' ? 'cleanstab' : 'clean') : s === 'gyroflow' ? 'gyroflow' : vidstabOk ? 'vidstab' : 'deshake'; }
+  function est(a, kind, s) {
+    const p = probes[a.path], dur = (p && p.dur) || a._dur; if (!dur) return 0;
+    let u;
+    if (p && kind === 'cleanup' && p.h <= 576) u = dur * 960 * 720 * (s !== '30' && p.interlaced ? 60 : 30) / (1920 * 1080 * 29.97);
+    else if (p) u = dur * Math.max(0.05, p.w * p.h * (p.fps || 30) / (1920 * 1080 * 29.97));
+    else u = dur * (kind === 'cleanup' ? 0.67 : 1);         // not checked yet: guess 1080p30
+    return Math.round(u * speeds[method(kind, s)] + 3);
+  }
+
+  /* ---------- the list ---------- */
+  const sel = new Set();
+  const years = [...new Set(vids.map(a => a._year).filter(Boolean))].sort().reverse();
+  years.forEach(y => $('#year').insertAdjacentHTML('beforeend', '<option>' + esc(y) + '</option>'));
+  [...new Set(vids.flatMap(a => a._albums))].sort().forEach(n => $('#album').insertAdjacentHTML('beforeend', '<option>' + esc(n) + '</option>'));
+  const cur = () => { const [kind, s] = $('#what').value.split(':'); return {kind, s}; };
+  const inQueue = (a, kind) => !!lastQ && lastQ.items.some(j => j.path === a.path && j.kind === kind);
+  const hasCopy = (a, kind) => { const p = probes[a.path]; return !!(p && p.has && p.has[kind]) || (!!lastQ && lastQ.history.some(j => j.path === a.path && j.kind === kind && j.state === 'done' && j.finished > pageStart)); };
+  function eligible(a) {
+    const {kind, s} = cur(), p = probes[a.path];
+    if (kind === 'cleanup') return p ? (p.cleanup ? '' : 'not a tape or interlaced video') : '';
+    if (s === 'gyroflow') return p ? (p.motion ? '' : 'no motion data') : '';
+    return '';
+  }
+  function shown() {
+    const q = $('#q').value.trim().toLowerCase(), al = $('#album').value, y = $('#year').value, {kind} = cur();
+    return vids.filter(a => {
+      const p = probes[a.path];
+      if (q && !(a.file || a.path).toLowerCase().includes(q)) return false;
+      if (al && !a._albums.includes(al)) return false;
+      if (y && a._year !== y) return false;
+      if ($('#onlyTape').checked && !(p && p.cleanup)) return false;
+      if ($('#onlyMotion').checked && !(p && p.motion)) return false;
+      if ($('#hideDone').checked && !$('#redo').checked && hasCopy(a, kind)) return false;
+      return true;
+    });
+  }
+  function draw() {
+    const list = shown(), {kind, s} = cur();
+    $('#rows').innerHTML = list.slice(0, 3000).map(a => {
+      const p = probes[a.path], why = eligible(a), has = hasCopy(a, kind), queued = inQueue(a, kind);
+      const tags = (p && p.cleanup ? '<span class="tag t">' + (p.dv ? 'DV tape' : p.interlaced ? 'interlaced' : 'SD') + '</span>' : '') +
+        (p && p.motion ? '<span class="tag m" title="Motion data: ' + esc(p.motion) + '">motion data</span>' : '') +
+        (hasCopy(a, 'stabilize') ? '<span class="tag c">stabilized</span>' : '') + (hasCopy(a, 'cleanup') ? '<span class="tag c">edited</span>' : '') +
+        (inQueue(a, 'stabilize') || inQueue(a, 'cleanup') ? '<span class="tag q">in queue</span>' : '');
+      return '<tr data-p="' + esc(a.path) + '"' + (why ? ' class="off" title="Will be skipped: ' + why + '"' : '') + '><td><input type="checkbox"' + (sel.has(a.path) ? ' checked' : '') + '></td>' +
+        '<td class="name">' + esc(a.file || base(a.path)) + tags + '</td><td>' + esc((a.takenAt || '').slice(0, 10)) + '</td>' +
+        '<td class="num">' + (a._dur || (p && p.dur) ? fmtDur(a._dur || p.dur) : '') + '</td><td class="num">' + (p && p.h ? p.w + '×' + p.h + (p.fps > 40 ? ' ' + Math.round(p.fps) + 'p' : '') : '') + '</td>' +
+        '<td class="num">' + (why ? '–' : queued ? 'in queue' : (has && !$('#redo').checked ? 'has copy' : '~' + fmtLeft(est(a, kind, s)))) + '</td></tr>';
+    }).join('') + (list.length > 3000 ? '<tr><td colspan="6" class="note">Showing the first 3000. Narrow the filter to see the rest (Select all shown picks all ' + list.length + ').</td></tr>' : '') +
+      (!list.length ? '<tr><td colspan="6" class="note">' + (vids.length ? 'No videos match.' : 'No videos found in gallery/data.js.') + '</td></tr>' : '');
+    $('#all').checked = list.length > 0 && list.every(a => sel.has(a.path));
+    summary();
+  }
+  function picked() {
+    const {kind, s} = cur(), redo = $('#redo').checked;
+    return vids.filter(a => sel.has(a.path)).filter(a => !eligible(a) && !inQueue(a, kind) && !(!redo && hasCopy(a, kind)));
+  }
+  function summary() {
+    const {kind, s} = cur(), list = picked(), total = list.reduce((t, a) => t + est(a, kind, s), 0), skip = sel.size - list.length;
+    const unchecked = list.filter(a => !probes[a.path]).length;
+    $('#sum').innerHTML = sel.size ? '<b>' + list.length + '</b> video' + (list.length === 1 ? '' : 's') + ', ' + (total >= 10 ? 'about ' : '') + '<b>' + (fmtLeft(total) || 'under 10 s') + '</b> of work' +
+      (skip ? ' <span class="note">(' + skip + ' selected will be skipped)</span>' : '') + (unchecked ? ' <span class="note">(rough until all videos are checked)</span>' : '') : '<span class="note">Tick the videos to add.</span>';
+    $('#add').disabled = !list.length;
+    const ahead = lastQ ? lastQ.total : 0;
+    $('#estNote').textContent = 'Estimates are for this computer and get more accurate after each finished job.' + (ahead ? ' The queue already has about ' + fmtLeft(ahead) + ' of work ahead of these.' : '');
+  }
+  $('#rows').addEventListener('click', e => {
+    const tr = e.target.closest('tr[data-p]'); if (!tr) return;
+    const cb = tr.querySelector('input'); if (e.target !== cb) cb.checked = !cb.checked;
+    cb.checked ? sel.add(tr.dataset.p) : sel.delete(tr.dataset.p); summary();
+    $('#all').checked = shown().every(a => sel.has(a.path));
+  });
+  $('#all').addEventListener('change', e => { shown().forEach(a => e.target.checked ? sel.add(a.path) : sel.delete(a.path)); draw(); });
+  $('#none').addEventListener('click', () => { sel.clear(); draw(); });
+  ['#q', '#album', '#year', '#onlyTape', '#onlyMotion', '#hideDone', '#redo'].forEach(s => $(s).addEventListener('input', draw));
+  let autoTape = false, autoMotion = false;
+  $('#onlyTape').addEventListener('input', () => { autoTape = false; });
+  $('#onlyMotion').addEventListener('input', () => { autoMotion = false; });
+  $('#what').addEventListener('change', () => {
+    const {kind, s} = cur();
+    // narrow the list to the videos the choice is for, and undo that when switching back
+    if (kind === 'cleanup' && !$('#onlyTape').checked) { $('#onlyTape').checked = true; autoTape = true; }
+    else if (kind !== 'cleanup' && autoTape) { $('#onlyTape').checked = false; autoTape = false; }
+    if (s === 'gyroflow' && !$('#onlyMotion').checked) { $('#onlyMotion').checked = true; autoMotion = true; }
+    else if (s !== 'gyroflow' && autoMotion) { $('#onlyMotion').checked = false; autoMotion = false; }
+    draw();
+  });
+  $('#add').addEventListener('click', () => {
+    const {kind, s} = cur(), items = picked().map(a => ({path: a.path, kind, strength: s}));
+    $('#add').disabled = true;
+    api('batch', {items, redo: $('#redo').checked}).then(r => {
+      sel.clear(); holdSum = Date.now() + 6000; drawQueue(r); draw();
+      $('#sum').innerHTML = '<span class="good">Added ' + r.added + ' video' + (r.added === 1 ? '' : 's') + ' to the queue.</span>' + (r.skipped ? ' <span class="note">' + r.skipped + ' were already queued or done.</span>' : '');
+    }).catch(e => { $('#sum').innerHTML = '<span class="badc">Could not add: ' + esc(e.message) + '</span>'; $('#add').disabled = false; });
+  });
+
+  /* ---------- check every video once (size, interlacing, motion data); cached by the app ---------- */
+  (async function probeAll() {
+    const todo = vids.map(a => a.path);
+    for (let i = 0; i < todo.length; i += 40) {
+      $('#probeNote').textContent = 'Checking videos ' + i + ' of ' + todo.length + '… (finds tapes and motion data, and makes the estimates exact)';
+      try {
+        const r = await api('probe', {paths: todo.slice(i, i + 40)});
+        Object.assign(probes, r.results); speeds = r.speeds || speeds; gyroOk = !!r.gyroflow;
+      } catch (e) { $('#probeNote').textContent = 'Could not check the videos (' + e.message + '). Estimates are rough.'; return; }
+      if (i % 200 === 0 || i + 40 >= todo.length) { gyroUi(); draw(); }
+    }
+    const tapes = vids.filter(a => probes[a.path] && probes[a.path].cleanup).length, mot = vids.filter(a => probes[a.path] && probes[a.path].motion).length;
+    $('#probeNote').textContent = vids.length + ' videos checked: ' + tapes + ' tape or interlaced, ' + mot + ' with motion data' + (mot && !gyroOk ? ' (install Gyroflow from Check for updates to use it)' : '') + '.';
+  })();
+  function gyroUi() { $('#optGyro').hidden = !gyroOk; $('#onlyMotionL').hidden = !vids.some(a => probes[a.path] && probes[a.path].motion); }
+
+  /* ---------- queue ---------- */
+  let lastQ = null, holdSum = 0, qSig = ''; const pageStart = Date.now();
+  function drawQueue(q) {
+    lastQ = q; speeds = q.speeds || speeds; vidstabOk = q.vidstab !== false; gyroOk = !!q.gyroflow; gyroUi();
+    $('#pause').textContent = q.paused ? 'Resume' : 'Pause';
+    $('#qtotal').textContent = q.items.length ? q.items.length + ' video' + (q.items.length === 1 ? '' : 's') + (q.total ? ', ' + (q.total >= 10 ? 'about ' : '') + fmtLeft(q.total) + ' left' : '') + (q.paused ? ' (paused)' : '') : '';
+    $('#qlist').innerHTML = q.items.length ? q.items.map((j, i) =>
+      '<div class="job' + (j.state === 'running' ? ' run' : '') + '"><div class="n"><div title="' + esc(j.path) + '">' + esc(base(j.path)) + '</div><small>' + esc(j.label) + '</small></div>' +
+      '<div class="prog"><div style="width:' + Math.round(j.progress * 100) + '%"></div></div>' +
+      '<div class="t">' + (j.state === 'running' ? Math.round(j.progress * 100) + '% · ' + (fmtLeft(j.left) || 'working') + (j.left ? ' left' : '') :
+        (q.paused && i === 0 ? 'paused' : 'waiting') + (j.est ? ' · ~' + fmtLeft(j.est) : '')) + '</div>' +
+      '<button class="x" data-p="' + esc(j.path) + '" data-k="' + j.kind + '" title="' + (j.state === 'running' ? 'Stop' : 'Remove from the queue') + '">✕</button></div>').join('')
+      : '<div class="empty">Nothing waiting.' + (q.history.length ? '' : ' Add videos below, or use Stabilize in the video player\'s gear menu.') + '</div>';
+    $('#hcount').textContent = q.history.length ? '(' + q.history.length + ')' : '';
+    $('#hlist').innerHTML = q.history.map(j => '<div class="job"><div class="n"><div title="' + esc(j.path) + '">' + esc(base(j.path)) + '</div><small>' + esc(j.label) +
+      (j.state === 'done' ? ' · saved as ' + esc(base(j.out)) : '') + '</small></div>' +
+      '<div class="' + (j.state === 'done' ? 'good' : j.state === 'skipped' ? 'warnc' : 'badc') + '" style="font-size:13px;white-space:normal">' +
+      (j.state === 'done' ? 'Done' : j.state === 'skipped' ? 'Skipped: ' + esc(j.error) : 'Failed: ' + esc(j.error)) + '</div>' +
+      '<div class="t">' + (j.took ? 'took ' + fmtLeft(j.took) : '') + '</div>' +
+      (j.state !== 'done' ? '<button class="x" data-p="' + esc(j.path) + '" data-k="' + j.kind + '" title="Remove">✕</button>' : '<span></span>') + '</div>').join('');
+    const sig = q.items.map(j => j.kind + j.path).join('|') + '#' + q.history.length;
+    if (sig !== qSig) { qSig = sig; if (Date.now() > holdSum) draw(); else { const h = $('#sum').innerHTML; draw(); $('#sum').innerHTML = h; } }
+    else if (Date.now() > holdSum) summary();
+  }
+  function poll() { api('queue').then(drawQueue).catch(() => {}).finally(() => setTimeout(poll, lastQ && lastQ.items.length ? 1500 : 5000)); }
+  poll();
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button.x[data-p]'); if (!b) return;
+    fetch('/api/stabilize/cancel?kind=' + b.dataset.k + '&path=' + encodeURIComponent(b.dataset.p), {method: 'POST'}).then(() => api('queue')).then(r => { drawQueue(r); });
+  });
+  $('#pause').addEventListener('click', () => fetch('/api/stabilize/pause?on=' + (lastQ && lastQ.paused ? 0 : 1), {method: 'POST'}).then(r => r.json()).then(drawQueue));
+  $('#clear').addEventListener('click', () => api('clear', null).then(r => { drawQueue(r); draw(); }));
+  // opened from the player for one video: tick it
+  const want = new URLSearchParams(location.search).get('path'); if (want && vids.some(a => a.path === want)) sel.add(want);
+  draw();
+})();
+</script>
+</body></html>

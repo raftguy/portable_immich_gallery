@@ -115,7 +115,7 @@
 
   /* The stylesheet is built into this file (between the CSS markers) so the player works even when
      video-player.css is missing or a server sends it with the wrong type. video-player.css is the editable copy. */
-  const CSS = /*CSS-START*/"/* video-player.css v1 - styles for video-player.js (all classes start with .vp) */\n.vp{--vp-accent:#3ea6ff;--vp-ink:#fff;--vp-menu:rgba(28,28,28,.92);\n  position:relative;width:100%;height:100%;min-height:180px;background:#000;overflow:hidden;color:var(--vp-ink);\n  font:14px/1.3 \"Segoe UI\",Roboto,system-ui,sans-serif;line-height:1.3;user-select:none;-webkit-user-select:none;outline:none;\n  isolation:isolate;contain:layout}\n.vp *,.vp *::before,.vp *::after{box-sizing:border-box}\n.vp [hidden]{display:none!important}\n.vp-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:block;max-width:none!important;max-height:none!important}\n.vp-i{width:24px;height:24px;fill:currentColor;display:block;flex:none}\n.vp-i.vp-sm{width:20px;height:20px}\n\n/* gradients behind controls */\n.vp-shade{position:absolute;inset:0;pointer-events:none;\n  background:linear-gradient(to top,rgba(0,0,0,.75) 0,rgba(0,0,0,.35) 90px,transparent 170px),linear-gradient(to bottom,rgba(0,0,0,.55) 0,transparent 80px);\n  transition:opacity .25s}\n.vp-top{position:absolute;left:0;right:0;top:0;padding:14px 18px;pointer-events:none;transition:opacity .25s}\n.vp-title{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 0 2px rgba(0,0,0,.6);opacity:0}\n.vp-fs .vp-title{opacity:1;font-size:20px}\n\n/* bottom chrome */\n.vp-bottom{position:absolute;left:0;right:0;bottom:0;padding:0 12px;transition:opacity .25s}\n.vp-idle .vp-bottom,.vp-idle .vp-shade,.vp-idle .vp-top{opacity:0;pointer-events:none}\n.vp-idle{cursor:none}\n.vp-bar{display:flex;align-items:center;justify-content:space-between;height:48px;gap:6px}\n.vp-l,.vp-r{display:flex;align-items:center;height:100%;min-width:0}\n.vp-l{flex:1 1 auto}\n.vp-btn{position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;margin:0;border:0;border-radius:50%;\n  background:none;color:#fff;cursor:pointer;opacity:.92;flex:none}\n.vp-btn:hover{opacity:1}\n.vp-btn .vp-i{width:26px;height:26px;filter:drop-shadow(0 0 2px rgba(0,0,0,.4))}\n.vp-pp .vp-i{width:32px;height:32px}\n.vp-btn:focus-visible,.vp-chbtn:focus-visible,.vp-mi:focus-visible,.vp-ch:focus-visible{outline:2px solid var(--vp-accent);outline-offset:-2px}\n\n/* tooltips on control buttons */\n.vp-bar [data-tip]:hover::after{content:attr(data-tip);position:absolute;bottom:52px;left:50%;transform:translateX(-50%);white-space:nowrap;\n  background:rgba(28,28,28,.9);color:#fff;font-size:12.5px;font-weight:500;padding:5px 9px;border-radius:4px;pointer-events:none;z-index:5}\n.vp-r [data-tip]:last-child:hover::after{left:auto;right:0;transform:none}\n.vp-l .vp-pp[data-tip]:hover::after{left:0;transform:none}\n.vp-menu:not([hidden])~.vp-bottom .vp-set:hover::after{display:none}\n\n/* time + chapter name */\n.vp-time{padding:0 10px;font-size:13.5px;white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 0 2px rgba(0,0,0,.5)}\n.vp-sep,.vp-dur{opacity:.85}\n.vp-chbtn{position:relative;display:flex;align-items:center;gap:2px;min-width:0;max-width:45%;height:32px;padding:0 4px 0 0;border:0;background:none;color:#fff;\n  font:inherit;font-size:13.5px;cursor:pointer;opacity:.9}\n.vp-chbtn:hover{opacity:1}\n.vp-dot{padding:0 6px 0 0;opacity:.8}\n.vp-chname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n\n/* volume */\n.vp-vol{display:flex;align-items:center;height:100%}\n.vp-vslider{width:0;height:100%;overflow:hidden;transition:width .2s,margin .2s;cursor:pointer;display:flex;align-items:center;touch-action:none;outline:none}\n.vp-vol:hover .vp-vslider,.vp-vslider:focus-visible,.vp-vdrag .vp-vslider{width:64px;margin-right:6px}\n.vp-vtrack{position:relative;width:52px;height:3px;margin:0 6px;background:rgba(255,255,255,.3);border-radius:2px}\n.vp-vfill{position:absolute;left:0;top:0;bottom:0;background:#fff;border-radius:2px}\n.vp-vknob{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff}\n\n/* settings badge (speed) */\n.vp-badge{position:absolute;top:6px;right:2px;background:var(--vp-accent);color:#000;font-size:9.5px;font-weight:700;padding:1px 3px;border-radius:2px;line-height:1.1}\n.vp-set .vp-i{transition:transform .25s}\n.vp-set.vp-spun .vp-i{transform:rotate(30deg)}\n\n/* progress bar with chapter segments */\n.vp-prog{position:relative;height:16px;margin-top:-6px;display:flex;align-items:center;cursor:pointer;touch-action:none;outline:none}\n.vp-segs{position:relative;display:flex;gap:2px;width:100%;height:5px;align-items:center}\n.vp-seg{position:relative;height:100%;flex-basis:0;display:flex;align-items:center;min-width:2px}\n.vp-seg-in{position:relative;width:100%;height:3px;background:rgba(255,255,255,.22);overflow:hidden;transition:height .1s}\n.vp-prog:hover .vp-seg-in,.vp-scrub .vp-seg-in{height:5px}\n.vp-has-ch .vp-prog:hover .vp-seg.vp-hover .vp-seg-in,.vp-has-ch.vp-scrub .vp-seg.vp-hover .vp-seg-in{height:8px}\n.vp-seg-buf,.vp-seg-hov,.vp-seg-play{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(0)}\n.vp-seg-buf{background:rgba(255,255,255,.35)}\n.vp-seg-hov{background:rgba(255,255,255,.45)}\n.vp-seg-play{background:var(--vp-accent)}\n.vp-knob{position:absolute;top:50%;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;background:var(--vp-accent);\n  transform:scale(0);transition:transform .1s;pointer-events:none}\n.vp-prog:hover .vp-knob,.vp-scrub .vp-knob,.vp-prog:focus-visible .vp-knob{transform:scale(1)}\n.vp-prog:focus-visible .vp-segs{outline:2px solid var(--vp-accent);outline-offset:4px}\n.vp-live .vp-seg-buf{display:none}\n\n/* hover preview */\n.vp-tip{position:absolute;bottom:22px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;pointer-events:none;z-index:4}\n.vp-tip-frame{border:2px solid #fff;border-radius:6px;overflow:hidden;background:#111;margin-bottom:6px;box-shadow:0 2px 8px rgba(0,0,0,.5)}\n.vp-tip-frame video{width:100%;height:100%;object-fit:cover;display:block}\n.vp-tip-ch{font-size:13px;font-weight:600;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 0 3px #000,0 0 6px #000}\n.vp-tip-t{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;background:rgba(0,0,0,.6);padding:2px 7px;border-radius:4px;margin-top:2px}\n\n/* centre feedback: play/pause flash, seek ripples, HUD, spinner, big play */\n.vp-bezel{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none;opacity:0}\n.vp-bezel>div{width:100%;height:100%;border-radius:50%;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center}\n.vp-bezel .vp-i{width:36px;height:36px}\n.vp-bezel.vp-on{animation:vp-bezel .55s ease-out forwards}\n@keyframes vp-bezel{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.8)}}\n.vp-seekfx{position:absolute;top:0;bottom:0;width:32%;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity .2s}\n.vp-seekfx-l{left:0;border-radius:0 50% 50% 0/0 50% 50% 0}\n.vp-seekfx-r{right:0;border-radius:50% 0 0 50%/50% 0 0 50%}\n.vp-seekfx.vp-on{opacity:1;background:rgba(255,255,255,.07)}\n.vp-seekfx>div{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;font-weight:600;text-shadow:0 0 3px #000}\n.vp-tri{display:flex;gap:0}\n.vp-seekfx-l .vp-tri{transform:scaleX(-1)}\n.vp-tri i{width:0;height:0;border-style:solid;border-width:12px 0 12px 18px;border-color:transparent transparent transparent #fff;opacity:.25;\n  filter:drop-shadow(0 0 2px rgba(0,0,0,.6))}\n.vp-seekfx.vp-on .vp-tri i{animation:vp-tri .75s linear infinite}\n.vp-seekfx.vp-on .vp-tri i:nth-child(2){animation-delay:.25s}\n.vp-seekfx.vp-on .vp-tri i:nth-child(3){animation-delay:.5s}\n@keyframes vp-tri{0%,100%{opacity:.25}35%{opacity:1}}\n.vp-hud{position:absolute;top:12%;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:8px 14px;border-radius:4px;font-size:17px;\n  font-weight:600;pointer-events:none;opacity:0;transition:opacity .2s;white-space:nowrap}\n.vp-hud.vp-on{opacity:1}\n.vp-spin{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;\n  border:4px solid rgba(255,255,255,.2);border-top-color:#fff;animation:vp-spin .9s linear infinite;pointer-events:none}\n@keyframes vp-spin{to{transform:rotate(360deg)}}\n.vp-big{position:absolute;left:50%;top:50%;width:72px;height:72px;margin:-36px 0 0 -36px;border-radius:50%;border:0;padding:0;\n  background:rgba(0,0,0,.55);color:#fff;cursor:pointer;display:none;align-items:center;justify-content:center;transition:background .15s}\n.vp-big:hover{background:var(--vp-accent);color:#000}\n.vp-big .vp-i{width:40px;height:40px}\n.vp-unstarted.vp-paused .vp-big{display:flex}\n.vp-msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:80%;text-align:center;background:rgba(0,0,0,.7);padding:14px 18px;border-radius:6px}\n.vp-failed .vp-bottom,.vp-failed .vp-big,.vp-failed .vp-shade{display:none}\n\n/* settings menu */\n.vp-menu{position:absolute;right:12px;bottom:60px;min-width:250px;max-height:calc(100% - 80px);overflow:auto;background:var(--vp-menu);\n  border-radius:12px;padding:8px 0;z-index:6;backdrop-filter:blur(8px);box-shadow:0 4px 16px rgba(0,0,0,.4)}\n.vp-mi{display:flex;align-items:center;gap:14px;width:100%;height:40px;padding:0 14px;border:0;background:none;color:#fff;font:inherit;font-size:14px;cursor:pointer;text-align:left}\n.vp-mi:hover{background:rgba(255,255,255,.1)}\n.vp-mi span{flex:1}\n.vp-mi em{font-style:normal;opacity:.85}\n.vp-mh{border-bottom:1px solid rgba(255,255,255,.15);margin-bottom:6px;font-weight:600}\n.vp-opt .vp-ck{visibility:hidden}\n.vp-opt.vp-on .vp-ck{visibility:visible}\n.vp-tog{position:relative;width:34px;height:14px;border-radius:7px;background:rgba(255,255,255,.3);flex:none}\n.vp-tog::after{content:\"\";position:absolute;top:-3px;left:-2px;width:20px;height:20px;border-radius:50%;background:#bbb;transition:left .15s,background .15s}\n.vp-tog.vp-on{background:color-mix(in srgb,var(--vp-accent) 55%,transparent)}\n.vp-tog.vp-on::after{left:16px;background:var(--vp-accent)}\n\n/* chapters panel */\n.vp-panel{position:absolute;right:0;top:0;bottom:64px;width:min(340px,70%);background:var(--vp-menu);z-index:5;display:flex;flex-direction:column;\n  border-radius:0 0 0 12px;backdrop-filter:blur(8px)}\n.vp-panel-h{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 4px 16px;border-bottom:1px solid rgba(255,255,255,.15);font-size:16px}\n.vp-panel-list{overflow:auto;padding:6px 0;flex:1}\n.vp-ch{display:flex;align-items:baseline;gap:12px;width:100%;padding:10px 16px;border:0;background:none;color:#fff;font:inherit;text-align:left;cursor:pointer}\n.vp-ch:hover{background:rgba(255,255,255,.1)}\n.vp-ch.vp-on{background:rgba(255,255,255,.16)}\n.vp-ch-t{color:var(--vp-accent);font-variant-numeric:tabular-nums;font-size:13px;flex:none;min-width:44px}\n.vp-ch-n{flex:1}\n\n/* small players: drop less important bits */\n@container (max-width:480px){.vp-chbtn,.vp-pipb{display:none}}\n@media (max-width:520px){.vp-chbtn,.vp-pipb,.vp-zin,.vp-zout{display:none}.vp-btn{width:38px}.vp-time{padding:0 4px;font-size:12.5px}}\n\n/* timestamp + url links made by GalleryVideo.linkify (usable anywhere on the page) */\na.vp-ts{color:var(--acc,#8fb7c9);text-decoration:none;font-variant-numeric:tabular-nums;cursor:pointer}\na.vp-ts:hover{text-decoration:underline}\na.vp-link{color:var(--acc,#8fb7c9);word-break:break-all}\n\n/* zoom / size / enhance */\n.vp-zoomed .vp-video{cursor:grab}\n.vp-panning .vp-video{cursor:grabbing}\n.vp-zpill{position:absolute;top:auto;right:auto;bottom:66px;left:12px;background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:14px;padding:5px 12px;font:inherit;font-size:13px;\n  cursor:pointer;z-index:3;transition:opacity .25s;white-space:pre}\n.vp-zpill:hover{background:rgba(0,0,0,.8)}\n.vp-idle .vp-zpill{opacity:0}\n.vp-enh-css .vp-video{filter:contrast(1.06) saturate(1.12)}\n.vp-glv{display:block}\n.vp-mnote{padding:8px 14px 4px;font-size:12px;opacity:.7;max-width:260px;line-height:1.35}\n.vp-mi em{white-space:nowrap}\n.vp-menu .vp-opt em{font-size:12px;opacity:.6}\n.vp-video{transition:none}\n.vp-ver{opacity:.45;font-size:11px;padding-top:6px}\n.vp-rotl,.vp-rotr{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;margin-left:-6px}\n.vp-rotl:hover,.vp-rotr:hover{background:rgba(255,255,255,.15)}\n.vp-stabchip{border:1px solid rgba(255,255,255,.45);background:rgba(0,0,0,.35);color:#fff;font:inherit;font-size:12px;border-radius:12px;padding:2px 10px;margin-left:4px;cursor:pointer;white-space:nowrap;flex:none}\n.vp-stabchip.vp-on{border-color:var(--vp-accent);color:var(--vp-accent)}\n.vp-stabx{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;margin-right:-6px}\n.vp-stabx:hover{background:rgba(255,255,255,.15)}\n"/*CSS-END*/;
+  const CSS = /*CSS-START*/"/* video-player.css v1 - styles for video-player.js (all classes start with .vp) */\n.vp{--vp-accent:#3ea6ff;--vp-ink:#fff;--vp-menu:rgba(28,28,28,.92);\n  position:relative;width:100%;height:100%;min-height:180px;background:#000;overflow:hidden;color:var(--vp-ink);\n  font:14px/1.3 \"Segoe UI\",Roboto,system-ui,sans-serif;line-height:1.3;user-select:none;-webkit-user-select:none;outline:none;\n  isolation:isolate;contain:layout}\n.vp *,.vp *::before,.vp *::after{box-sizing:border-box}\n.vp [hidden]{display:none!important}\n.vp-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:block;max-width:none!important;max-height:none!important}\n.vp-i{width:24px;height:24px;fill:currentColor;display:block;flex:none}\n.vp-i.vp-sm{width:20px;height:20px}\n\n/* gradients behind controls */\n.vp-shade{position:absolute;inset:0;pointer-events:none;\n  background:linear-gradient(to top,rgba(0,0,0,.75) 0,rgba(0,0,0,.35) 90px,transparent 170px),linear-gradient(to bottom,rgba(0,0,0,.55) 0,transparent 80px);\n  transition:opacity .25s}\n.vp-top{position:absolute;left:0;right:0;top:0;padding:14px 18px;pointer-events:none;transition:opacity .25s}\n.vp-title{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 0 2px rgba(0,0,0,.6);opacity:0}\n.vp-fs .vp-title{opacity:1;font-size:20px}\n\n/* bottom chrome */\n.vp-bottom{position:absolute;left:0;right:0;bottom:0;padding:0 12px;transition:opacity .25s}\n.vp-idle .vp-bottom,.vp-idle .vp-shade,.vp-idle .vp-top{opacity:0;pointer-events:none}\n.vp-idle{cursor:none}\n.vp-bar{display:flex;align-items:center;justify-content:space-between;height:48px;gap:6px}\n.vp-l,.vp-r{display:flex;align-items:center;height:100%;min-width:0}\n.vp-l{flex:1 1 auto}\n.vp-btn{position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;margin:0;border:0;border-radius:50%;\n  background:none;color:#fff;cursor:pointer;opacity:.92;flex:none}\n.vp-btn:hover{opacity:1}\n.vp-btn .vp-i{width:26px;height:26px;filter:drop-shadow(0 0 2px rgba(0,0,0,.4))}\n.vp-pp .vp-i{width:32px;height:32px}\n.vp-btn:focus-visible,.vp-chbtn:focus-visible,.vp-mi:focus-visible,.vp-ch:focus-visible{outline:2px solid var(--vp-accent);outline-offset:-2px}\n\n/* tooltips on control buttons */\n.vp-bar [data-tip]:hover::after{content:attr(data-tip);position:absolute;bottom:52px;left:50%;transform:translateX(-50%);white-space:nowrap;\n  background:rgba(28,28,28,.9);color:#fff;font-size:12.5px;font-weight:500;padding:5px 9px;border-radius:4px;pointer-events:none;z-index:5}\n.vp-r [data-tip]:last-child:hover::after{left:auto;right:0;transform:none}\n.vp-l .vp-pp[data-tip]:hover::after{left:0;transform:none}\n.vp-menu:not([hidden])~.vp-bottom .vp-set:hover::after{display:none}\n\n/* time + chapter name */\n.vp-time{padding:0 10px;font-size:13.5px;white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 0 2px rgba(0,0,0,.5)}\n.vp-sep,.vp-dur{opacity:.85}\n.vp-chbtn{position:relative;display:flex;align-items:center;gap:2px;min-width:0;max-width:45%;height:32px;padding:0 4px 0 0;border:0;background:none;color:#fff;\n  font:inherit;font-size:13.5px;cursor:pointer;opacity:.9}\n.vp-chbtn:hover{opacity:1}\n.vp-dot{padding:0 6px 0 0;opacity:.8}\n.vp-chname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n\n/* volume */\n.vp-vol{display:flex;align-items:center;height:100%}\n.vp-vslider{width:0;height:100%;overflow:hidden;transition:width .2s,margin .2s;cursor:pointer;display:flex;align-items:center;touch-action:none;outline:none}\n.vp-vol:hover .vp-vslider,.vp-vslider:focus-visible,.vp-vdrag .vp-vslider{width:64px;margin-right:6px}\n.vp-vtrack{position:relative;width:52px;height:3px;margin:0 6px;background:rgba(255,255,255,.3);border-radius:2px}\n.vp-vfill{position:absolute;left:0;top:0;bottom:0;background:#fff;border-radius:2px}\n.vp-vknob{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff}\n\n/* settings badge (speed) */\n.vp-badge{position:absolute;top:6px;right:2px;background:var(--vp-accent);color:#000;font-size:9.5px;font-weight:700;padding:1px 3px;border-radius:2px;line-height:1.1}\n.vp-set .vp-i{transition:transform .25s}\n.vp-set.vp-spun .vp-i{transform:rotate(30deg)}\n\n/* progress bar with chapter segments */\n.vp-prog{position:relative;height:16px;margin-top:-6px;display:flex;align-items:center;cursor:pointer;touch-action:none;outline:none}\n.vp-segs{position:relative;display:flex;gap:2px;width:100%;height:5px;align-items:center}\n.vp-seg{position:relative;height:100%;flex-basis:0;display:flex;align-items:center;min-width:2px}\n.vp-seg-in{position:relative;width:100%;height:3px;background:rgba(255,255,255,.22);overflow:hidden;transition:height .1s}\n.vp-prog:hover .vp-seg-in,.vp-scrub .vp-seg-in{height:5px}\n.vp-has-ch .vp-prog:hover .vp-seg.vp-hover .vp-seg-in,.vp-has-ch.vp-scrub .vp-seg.vp-hover .vp-seg-in{height:8px}\n.vp-seg-buf,.vp-seg-hov,.vp-seg-play{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(0)}\n.vp-seg-buf{background:rgba(255,255,255,.35)}\n.vp-seg-hov{background:rgba(255,255,255,.45)}\n.vp-seg-play{background:var(--vp-accent)}\n.vp-knob{position:absolute;top:50%;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;background:var(--vp-accent);\n  transform:scale(0);transition:transform .1s;pointer-events:none}\n.vp-prog:hover .vp-knob,.vp-scrub .vp-knob,.vp-prog:focus-visible .vp-knob{transform:scale(1)}\n.vp-prog:focus-visible .vp-segs{outline:2px solid var(--vp-accent);outline-offset:4px}\n.vp-live .vp-seg-buf{display:none}\n\n/* hover preview */\n.vp-tip{position:absolute;bottom:22px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;pointer-events:none;z-index:4}\n.vp-tip-frame{border:2px solid #fff;border-radius:6px;overflow:hidden;background:#111;margin-bottom:6px;box-shadow:0 2px 8px rgba(0,0,0,.5)}\n.vp-tip-frame video{width:100%;height:100%;object-fit:cover;display:block}\n.vp-tip-ch{font-size:13px;font-weight:600;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 0 3px #000,0 0 6px #000}\n.vp-tip-t{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;background:rgba(0,0,0,.6);padding:2px 7px;border-radius:4px;margin-top:2px}\n\n/* centre feedback: play/pause flash, seek ripples, HUD, spinner, big play */\n.vp-bezel{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none;opacity:0}\n.vp-bezel>div{width:100%;height:100%;border-radius:50%;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center}\n.vp-bezel .vp-i{width:36px;height:36px}\n.vp-bezel.vp-on{animation:vp-bezel .55s ease-out forwards}\n@keyframes vp-bezel{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.8)}}\n.vp-seekfx{position:absolute;top:0;bottom:0;width:32%;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity .2s}\n.vp-seekfx-l{left:0;border-radius:0 50% 50% 0/0 50% 50% 0}\n.vp-seekfx-r{right:0;border-radius:50% 0 0 50%/50% 0 0 50%}\n.vp-seekfx.vp-on{opacity:1;background:rgba(255,255,255,.07)}\n.vp-seekfx>div{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;font-weight:600;text-shadow:0 0 3px #000}\n.vp-tri{display:flex;gap:0}\n.vp-seekfx-l .vp-tri{transform:scaleX(-1)}\n.vp-tri i{width:0;height:0;border-style:solid;border-width:12px 0 12px 18px;border-color:transparent transparent transparent #fff;opacity:.25;\n  filter:drop-shadow(0 0 2px rgba(0,0,0,.6))}\n.vp-seekfx.vp-on .vp-tri i{animation:vp-tri .75s linear infinite}\n.vp-seekfx.vp-on .vp-tri i:nth-child(2){animation-delay:.25s}\n.vp-seekfx.vp-on .vp-tri i:nth-child(3){animation-delay:.5s}\n@keyframes vp-tri{0%,100%{opacity:.25}35%{opacity:1}}\n.vp-hud{position:absolute;top:12%;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:8px 14px;border-radius:4px;font-size:17px;\n  font-weight:600;pointer-events:none;opacity:0;transition:opacity .2s;white-space:nowrap}\n.vp-hud.vp-on{opacity:1}\n.vp-spin{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;\n  border:4px solid rgba(255,255,255,.2);border-top-color:#fff;animation:vp-spin .9s linear infinite;pointer-events:none}\n@keyframes vp-spin{to{transform:rotate(360deg)}}\n.vp-big{position:absolute;left:50%;top:50%;width:72px;height:72px;margin:-36px 0 0 -36px;border-radius:50%;border:0;padding:0;\n  background:rgba(0,0,0,.55);color:#fff;cursor:pointer;display:none;align-items:center;justify-content:center;transition:background .15s}\n.vp-big:hover{background:var(--vp-accent);color:#000}\n.vp-big .vp-i{width:40px;height:40px}\n.vp-unstarted.vp-paused .vp-big{display:flex}\n.vp-msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:80%;text-align:center;background:rgba(0,0,0,.7);padding:14px 18px;border-radius:6px}\n.vp-failed .vp-bottom,.vp-failed .vp-big,.vp-failed .vp-shade{display:none}\n\n/* settings menu */\n.vp-menu{position:absolute;right:12px;bottom:60px;min-width:250px;max-height:calc(100% - 80px);overflow:auto;background:var(--vp-menu);\n  border-radius:12px;padding:8px 0;z-index:6;backdrop-filter:blur(8px);box-shadow:0 4px 16px rgba(0,0,0,.4)}\n.vp-mi{display:flex;align-items:center;gap:14px;width:100%;height:40px;padding:0 14px;border:0;background:none;color:#fff;font:inherit;font-size:14px;cursor:pointer;text-align:left}\n.vp-mi:hover{background:rgba(255,255,255,.1)}\n.vp-mi span{flex:1}\n.vp-mi em{font-style:normal;opacity:.85}\n.vp-mh{border-bottom:1px solid rgba(255,255,255,.15);margin-bottom:6px;font-weight:600}\n.vp-opt .vp-ck{visibility:hidden}\n.vp-opt.vp-on .vp-ck{visibility:visible}\n.vp-tog{position:relative;width:34px;height:14px;border-radius:7px;background:rgba(255,255,255,.3);flex:none}\n.vp-tog::after{content:\"\";position:absolute;top:-3px;left:-2px;width:20px;height:20px;border-radius:50%;background:#bbb;transition:left .15s,background .15s}\n.vp-tog.vp-on{background:color-mix(in srgb,var(--vp-accent) 55%,transparent)}\n.vp-tog.vp-on::after{left:16px;background:var(--vp-accent)}\n\n/* chapters panel */\n.vp-panel{position:absolute;right:0;top:0;bottom:64px;width:min(340px,70%);background:var(--vp-menu);z-index:5;display:flex;flex-direction:column;\n  border-radius:0 0 0 12px;backdrop-filter:blur(8px)}\n.vp-panel-h{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 4px 16px;border-bottom:1px solid rgba(255,255,255,.15);font-size:16px}\n.vp-panel-list{overflow:auto;padding:6px 0;flex:1}\n.vp-ch{display:flex;align-items:baseline;gap:12px;width:100%;padding:10px 16px;border:0;background:none;color:#fff;font:inherit;text-align:left;cursor:pointer}\n.vp-ch:hover{background:rgba(255,255,255,.1)}\n.vp-ch.vp-on{background:rgba(255,255,255,.16)}\n.vp-ch-t{color:var(--vp-accent);font-variant-numeric:tabular-nums;font-size:13px;flex:none;min-width:44px}\n.vp-ch-n{flex:1}\n\n/* small players: drop less important bits */\n@container (max-width:480px){.vp-chbtn,.vp-pipb{display:none}}\n@media (max-width:520px){.vp-chbtn,.vp-pipb,.vp-zin,.vp-zout{display:none}.vp-btn{width:38px}.vp-time{padding:0 4px;font-size:12.5px}}\n\n/* timestamp + url links made by GalleryVideo.linkify (usable anywhere on the page) */\na.vp-ts{color:var(--acc,#8fb7c9);text-decoration:none;font-variant-numeric:tabular-nums;cursor:pointer}\na.vp-ts:hover{text-decoration:underline}\na.vp-link{color:var(--acc,#8fb7c9);word-break:break-all}\n\n/* zoom / size / enhance */\n.vp-zoomed .vp-video{cursor:grab}\n.vp-panning .vp-video{cursor:grabbing}\n.vp-zpill{position:absolute;top:auto;right:auto;bottom:66px;left:12px;background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:14px;padding:5px 12px;font:inherit;font-size:13px;\n  cursor:pointer;z-index:3;transition:opacity .25s;white-space:pre}\n.vp-zpill:hover{background:rgba(0,0,0,.8)}\n.vp-idle .vp-zpill{opacity:0}\n.vp-enh-css .vp-video{filter:contrast(1.06) saturate(1.12)}\n.vp-glv{display:block}\n.vp-mnote{padding:8px 14px 4px;font-size:12px;opacity:.7;max-width:260px;line-height:1.35}\n.vp-mi em{white-space:nowrap}\n.vp-menu .vp-opt em{font-size:12px;opacity:.6}\n.vp-video{transition:none}\n.vp-ver{opacity:.45;font-size:11px;padding-top:6px}\n.vp-rotl,.vp-rotr{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;margin-left:-6px}\n.vp-rotl:hover,.vp-rotr:hover{background:rgba(255,255,255,.15)}\n.vp-stabchip{border:1px solid rgba(255,255,255,.45);background:rgba(0,0,0,.35);color:#fff;font:inherit;font-size:12px;border-radius:12px;padding:2px 10px;margin-left:4px;cursor:pointer;white-space:nowrap;flex:none}\n.vp-stabchip.vp-on{border-color:var(--vp-accent);color:var(--vp-accent)}\n.vp-stabx{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;margin-right:-6px}\n.vp-stabx:hover{background:rgba(255,255,255,.15)}\n.vp-mi.vp-two{height:auto;min-height:44px;padding-top:6px;padding-bottom:6px}\n.vp-mi span small{display:block;font-size:11.5px;opacity:.6;margin-top:1px}\n.vp-menu .vp-two em{font-size:12.5px;opacity:.8}\n"/*CSS-END*/;
   function injectCss() {
     // the built-in copy is the authority: switch off a separately linked (possibly older) video-player.css
     document.querySelectorAll('link[rel~="stylesheet"][href*="video-player.css"]').forEach(l => { l.disabled = true; });
@@ -125,13 +125,30 @@
     (document.head || document.documentElement).appendChild(st);
   }
 
-  const VERSION = '1.6';
+  const VERSION = '1.7';
   const STAB_STR = {
     jitter: ['Jitter only', 'small shakes, keeps your moves'],
     normal: ['Normal', 'steady handheld look'],
     strong: ['Strong', 'very smooth, like a gimbal'],
-    tripod: ['Tripod', 'locked still; only if you stood still']
+    tripod: ['Tripod', 'locked still; only if you stood still'],
+    gyroflow: ['Gyroflow', 'uses the camera\'s motion sensor']
   };
+  const CLEAN_OPT = {
+    '60': ['Smooth motion', '60 fps, keeps every moment of motion'],
+    '30': ['Film-like', '30 fps'],
+    '60s': ['Smooth + stabilize', '60 fps, also steadies handheld shots']
+  };
+  const EDIT = {
+    stabilize: { name: 'Stabilized', verb: 'Stabilizing', what: 'Stabilize', ready: 'Stabilized copy ready' },
+    cleanup: { name: 'Cleaned up', verb: 'Cleaning up', what: 'Clean up', ready: 'Cleaned-up copy ready' }
+  };
+  // "45 s", "12 min", "2 h 5 min"
+  function fmtLeft(s) {
+    s = Math.round(s || 0);
+    if (s < 60) return s <= 0 ? '' : s < 10 ? 'under 10 s' : Math.ceil(s / 5) * 5 + ' s';
+    const m = Math.round(s / 60); if (m < 60) return m + ' min';
+    const h = Math.floor(m / 60), x = m % 60; return h + ' h' + (x ? ' ' + x + ' min' : '');
+  }
   const ZMIN = 0.1, ZMAX = 8;
   const SIZES = { fit: 'Fit to screen', x2: 'Up to 2x', native: 'Actual size' };
   const SIZE_HINT = { fit: 'fills the window', x2: 'less blur for small videos', native: '1 video pixel = 1 screen pixel' };
@@ -535,11 +552,17 @@
     /* ---- settings menu (speed, loop) ---- */
     const speedLabel = r => r === 1 ? 'Normal' : String(r);
     function drawMenu() {
-      if (menuView === 'stab') {
-        const cur = store.get('stabStr', 'normal');
-        menu.innerHTML = '<button class="vp-mi vp-mh" data-a="back">' + icon(P.chevL) + '<span>' + (stabRedo ? 'Redo stabilize' : 'Stabilize') + ': strength</span></button>' +
-          Object.keys(STAB_STR).map(k => '<button class="vp-mi vp-opt' + (k === cur ? ' vp-on' : '') + '" data-stab="' + k + '">' + icon(P.check, 'vp-ck') + '<span>' + STAB_STR[k][0] + '</span><em>' + STAB_STR[k][1] + '</em></button>').join('') +
-          '<div class="vp-mnote">Makes a steadier copy in the background, saved next to the original as name_stabilized. About 1.7x the video\'s length.</div>';
+      if (menuView === 'stab' || menuView === 'clean') {
+        const kind = menuView === 'stab' ? 'stabilize' : 'cleanup', opts = kind === 'stabilize' ? STAB_STR : CLEAN_OPT, inf = edInfo || {};
+        const est = (inf.est && inf.est[kind]) || {}, cur = kind === 'stabilize' ? store.get('stabStr', 'normal') : store.get('cleanOpt', '60');
+        const keys = (kind === 'stabilize' ? Object.keys(opts) : ['60', '30', '60s']).filter(k => k !== 'gyroflow' || (inf.motion && inf.gyroflow));
+        menu.innerHTML = '<button class="vp-mi vp-mh" data-a="back">' + icon(P.chevL) + '<span>' + (edRedo ? 'Redo ' + EDIT[kind].what.toLowerCase() : EDIT[kind].what) + '</span></button>' +
+          keys.map(k => '<button class="vp-mi vp-opt vp-two' + (k === cur ? ' vp-on' : '') + '" data-ed="' + kind + ':' + k + '">' + icon(P.check, 'vp-ck') +
+            '<span>' + opts[k][0] + '<small>' + opts[k][1] + '</small></span><em>' + (est[k] ? '~' + fmtLeft(est[k]) : '') + '</em></button>').join('') +
+          (kind === 'stabilize' && inf.motion && !inf.gyroflow ? '<div class="vp-mnote">This video has motion sensor data. Get Gyroflow from Check for updates to stabilize it with that.</div>' : '') +
+          '<div class="vp-mnote">' + (kind === 'stabilize' ? 'Makes a steadier copy' : 'Deinterlaces, removes tape noise and blockiness, and fixes the picture shape. Makes a copy') +
+          ' in the background, saved next to the original as name' + (kind === 'stabilize' ? '_stabilized' : '_edited') + '.' +
+          (inf.waiting ? ' It goes next in the queue.' : '') + '</div>';
       } else if (menuView === 'size') {
         menu.innerHTML = '<button class="vp-mi vp-mh" data-a="back">' + icon(P.chevL) + '<span>Size</span></button>' +
           Object.keys(SIZES).map(k => '<button class="vp-mi vp-opt' + (k === sizeMode ? ' vp-on' : '') + '" data-size="' + k + '">' + icon(P.check, 'vp-ck') + '<span>' + SIZES[k] + '</span><em>' + SIZE_HINT[k] + '</em></button>').join('') +
@@ -553,11 +576,7 @@
           '<button class="vp-mi" data-a="loop" role="menuitemcheckbox" aria-checked="' + v.loop + '">' + icon(P.loop) + '<span>Loop</span><i class="vp-tog' + (v.loop ? ' vp-on' : '') + '"></i></button>' +
           '<button class="vp-mi" data-a="size">' + icon(P.aspect) + '<span>Size</span><em>' + SIZES[sizeMode] + '</em>' + icon(P.chevR, 'vp-sm') + '</button>' +
           '<button class="vp-mi" data-a="rot">' + icon(P.rotate) + '<span>Rotate</span><em>' + rot + '\u00b0</em><i class="vp-rotl" data-a="rotl" title="Rotate left ([)">' + icon(P.rotL, 'vp-sm') + '</i><i class="vp-rotr" data-a="rotr" title="Rotate right (R or ])">' + icon(P.rotate, 'vp-sm') + '</i></button>' +
-          (stabPath && stab ? '<button class="vp-mi" data-a="stab">' + icon(P.stab) + '<span>Stabilize</span>' +
-            (stab.state === 'done' ? '<em>' + (showingStab ? 'On' : 'Off') + '</em><i class="vp-tog' + (showingStab ? ' vp-on' : '') + '"></i>' :
-             stab.state === 'running' || stab.state === 'queued' ? '<em>' + (stab.state === 'queued' ? 'Waiting' : 'Working ' + Math.round(stab.progress * 100) + '%') + '</em><i class="vp-stabx" data-a="stabx" title="Stop">' + icon(P.close, 'vp-sm') + '</i>' :
-             stab.state === 'failed' ? '<em>Failed, try again</em>' + icon(P.chevR, 'vp-sm') : '<em>Make a steady copy</em>' + icon(P.chevR, 'vp-sm')) + '</button>' +
-            (stab.state === 'done' ? '<button class="vp-mi" data-a="stabredo">' + icon(P.stab) + '<span>Redo stabilize</span><em>' + (STAB_STR[stab.strength] || [''])[0] + '</em>' + icon(P.chevR, 'vp-sm') + '</button>' : '') : '') +
+          edRows() +
           '<button class="vp-mi" data-a="enh" role="menuitemcheckbox" aria-checked="' + enhance + '">' + icon(P.tune) + '<span>Enhance picture</span><i class="vp-tog' + (enhance ? ' vp-on' : '') + '"></i></button>' +
           (chapters.length ? '<button class="vp-mi" data-a="chapters">' + icon(P.list) + '<span>Chapters</span><em>' + chapters.length + '</em>' + icon(P.chevR, 'vp-sm') + '</button>' : '') +
           '<div class="vp-mnote vp-ver">Video player ' + VERSION + '</div>';
@@ -572,15 +591,16 @@
     }
     on(menu, 'click', e => {
       e.stopPropagation();
-      if (e.target.closest('[data-a=stabx]')) { stabAction('cancel'); return; }
+      const xb = e.target.closest('[data-x]'); if (xb) { edAction(xb.dataset.x, 'cancel'); return; }
       const ri = e.target.closest('[data-a=rotl],[data-a=rotr]');
       if (ri) { rotateBy(ri.dataset.a === 'rotl' ? -90 : 90); return; }
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.stab) {
-        store.set('stabStr', b.dataset.stab);
-        if (stabRedo && showingStab) showStab(false, true);            // let go of the old copy so it can be replaced
-        stabAction('start', '&strength=' + b.dataset.stab + (stabRedo ? '&redo=1' : ''));
-        showHud('Stabilizing in the background (' + STAB_STR[b.dataset.stab][0] + ')'); toggleMenu(false); return;
+      if (b.dataset.ed) {
+        const [kind, opt] = b.dataset.ed.split(':');
+        store.set(kind === 'stabilize' ? 'stabStr' : 'cleanOpt', opt);
+        if (edRedo && showing === kind) showVer('', true);            // let go of the old copy so it can be replaced
+        edAction(kind, 'start', '&strength=' + opt + '&top=1' + (edRedo ? '&redo=1' : ''));
+        showHud(EDIT[kind].verb + ' in the background (' + (kind === 'stabilize' ? STAB_STR : CLEAN_OPT)[opt][0] + ')'); toggleMenu(false); return;
       }
       if (b.dataset.size) { setSize(b.dataset.size); menuView = 'main'; drawMenu(); return; }
       if (b.dataset.r) { setRate(+b.dataset.r); menuView = 'main'; drawMenu(); return; }
@@ -589,8 +609,13 @@
       else if (a === 'back') { menuView = 'main'; drawMenu(); }
       else if (a === 'loop') { v.loop = !v.loop; drawMenu(); }
       else if (a === 'rot') { rotateBy(90); }
-      else if (a === 'stab') { if (stab && stab.state === 'done') showStab(!showingStab); else if (stab && (stab.state === 'none' || stab.state === 'failed')) { stabRedo = false; menuView = 'stab'; drawMenu(); } }
-      else if (a === 'stabredo') { stabRedo = true; menuView = 'stab'; drawMenu(); }
+      else if (a === 'ed') {
+        const k = b.dataset.k, j = ed[k];
+        if (j && j.state === 'done') showVer(showing === k ? '' : k);
+        else if (!j || j.state === 'none' || j.state === 'failed' || j.state === 'skipped') { edRedo = false; menuView = k === 'stabilize' ? 'stab' : 'clean'; drawMenu(); }
+      }
+      else if (a === 'edredo') { edRedo = true; menuView = b.dataset.k === 'stabilize' ? 'stab' : 'clean'; drawMenu(); }
+      else if (a === 'jobs') { toggleMenu(false); window.open('/queue?path=' + encodeURIComponent(editPath), 'gallery-video-jobs'); }
       else if (a === 'size') { menuView = 'size'; drawMenu(); }
       else if (a === 'enh') { setEnhance(!enhance); drawMenu(); }
       else if (a === 'chapters') { toggleMenu(false); togglePanel(true); }
@@ -965,61 +990,101 @@
       else fail('No video file was found for this item.');
     }
 
-    /* ---- Stabilize (app only): a steadier copy made in the background by the app (stabilize.js), shown with a Stabilized/Original switch ---- */
-    const stabPath = ctx.server && asset.path && !/_stabilized\.[^./]+$/i.test(asset.path) ? asset.path : '';
-    const stabUrl = what => '/api/stabilize/' + what + '?path=' + encodeURIComponent(stabPath);
+    /* ---- Stabilize / Clean up (app only): copies made in the background by the app (stabilize.js), queued one at a time,
+       shown with an Original / Stabilized / Cleaned up switch. The Video jobs page (/queue) adds many at once. ---- */
+    const editPath = ctx.server && asset.path && !/_(stabilized|edited)\.[^./]+$/i.test(asset.path) ? asset.path : '';
     const encPath = rel => rel.split('/').map(encodeURIComponent).join('/');
-    let stab = null, stabPoll = 0, showingStab = false, stabRedo = false;
-    const stabPref = () => store.get('stab:' + resumeKey, true) !== false;
-    function stabSet(st) {
-      const was = stab && stab.state;
-      stab = st;
-      clearTimeout(stabPoll);
-      if (st && (st.state === 'running' || st.state === 'queued') && !api.destroyed) stabPoll = setTimeout(stabRefresh, 1500);
-      if (st && st.state === 'done' && was && was !== 'done') { showHud('Stabilized copy ready'); if (stabPref()) showStab(true); }
-      stabChip();
-      if (!menu.hidden && menuView === 'main') drawMenu();
+    let ed = { stabilize: null, cleanup: null }, edInfo = null, edPoll = 0, showing = '', edRedo = false;
+    const busy = j => !!j && (j.state === 'running' || j.state === 'queued');
+    const isDone = k => !!ed[k] && ed[k].state === 'done';
+    // which version to show: what was picked for this video last time, else the newest kind of copy there is
+    function verPref() {
+      const p = store.get('ver:' + resumeKey, null);
+      if (p === '' || (p && isDone(p))) return p;
+      if (store.get('stab:' + resumeKey, true) === false) return '';      // switched off in 1.6
+      return isDone('cleanup') ? 'cleanup' : isDone('stabilize') ? 'stabilize' : '';
     }
-    function stabRefresh() {
-      if (!stabPath) return Promise.resolve();
-      return fetch(stabUrl('status')).then(r => r.ok ? r.json() : null).then(stabSet).catch(() => stabSet(null));
+    function edSet(inf) {
+      const was = { stabilize: ed.stabilize && ed.stabilize.state, cleanup: ed.cleanup && ed.cleanup.state };
+      if (inf && inf.jobs) { edInfo = inf; ed = inf.jobs; }
+      clearTimeout(edPoll);
+      if ((busy(ed.stabilize) || busy(ed.cleanup)) && !api.destroyed) edPoll = setTimeout(edRefresh, 1500);
+      Object.keys(EDIT).forEach(k => {
+        if (isDone(k) && was[k] && was[k] !== 'done') { showHud(EDIT[k].ready); if (store.get('ver:' + resumeKey, null) !== '' && store.get('stab:' + resumeKey, true) !== false) showVer(k, true); }
+      });
+      edChip();
+      if (!menu.hidden && (menuView === 'main' || menuView === 'stab' || menuView === 'clean')) drawMenu();
     }
-    function stabAction(what, extra) { fetch(stabUrl(what) + (extra || ''), { method: 'POST' }).then(r => r.ok ? r.json() : null).then(stabSet).catch(() => {}); }
-    function stabChip() {
-      const c = stabChipEl;
-      if (!stab || stab.state === 'none') { c.hidden = true; return; }
+    function edRefresh() {
+      if (!editPath) return Promise.resolve();
+      return fetch('/api/stabilize/info?path=' + encodeURIComponent(editPath)).then(r => r.ok ? r.json() : null).then(edSet).catch(() => edSet(null));
+    }
+    function edAction(kind, what, extra) {
+      fetch('/api/stabilize/' + what + '?kind=' + kind + '&path=' + encodeURIComponent(editPath) + (extra || ''), { method: 'POST' })
+        .then(r => r.ok ? r.json() : null).then(st => { if (st) { ed[kind] = st; } return edRefresh(); }).catch(() => {});
+    }
+    const progText = j => j.state === 'queued' ? 'Waiting' + (j.position > 1 ? ' (' + (j.position - 1) + ' ahead)' : '') + (j.est ? ' · ~' + fmtLeft(j.est) : '') :
+      Math.round(j.progress * 100) + '%' + (j.left ? ' · ' + fmtLeft(j.left) + ' left' : '');
+    function edRows() {
+      if (!editPath || !edInfo) return '';
+      const row = k => {
+        const j = ed[k]; if (!j) return '';
+        if (k === 'cleanup' && !edInfo.cleanup && j.state === 'none') return '';
+        const ic = icon(k === 'stabilize' ? P.stab : P.tune), title = k === 'stabilize' ? 'Stabilize' : 'Clean up old video';
+        return '<button class="vp-mi" data-a="ed" data-k="' + k + '">' + ic + '<span>' + title + '</span>' +
+          (j.state === 'done' ? '<em>' + (showing === k ? 'On' : 'Off') + '</em><i class="vp-tog' + (showing === k ? ' vp-on' : '') + '"></i>' :
+           busy(j) ? '<em>' + progText(j) + '</em><i class="vp-stabx" data-x="' + k + '" title="Stop">' + icon(P.close, 'vp-sm') + '</i>' :
+           j.state === 'failed' ? '<em>Failed, try again</em>' + icon(P.chevR, 'vp-sm') :
+           j.state === 'skipped' ? '<em>Skipped</em>' + icon(P.chevR, 'vp-sm') :
+           '<em>' + (k === 'stabilize' ? 'Make a steady copy' : 'Make a cleaner copy') + '</em>' + icon(P.chevR, 'vp-sm')) + '</button>' +
+          (j.state === 'done' ? '<button class="vp-mi" data-a="edredo" data-k="' + k + '">' + ic + '<span>Redo ' + (k === 'stabilize' ? 'stabilize' : 'clean up') + '</span><em>' +
+            (((k === 'stabilize' ? STAB_STR : CLEAN_OPT)[j.strength] || [''])[0]) + '</em>' + icon(P.chevR, 'vp-sm') + '</button>' : '');
+      };
+      return row('stabilize') + row('cleanup') +
+        '<button class="vp-mi" data-a="jobs">' + icon(P.list) + '<span>Video jobs</span><em>' + (edInfo.waiting ? edInfo.waiting + ' in queue' : 'queue many') + '</em>' + icon(P.chevR, 'vp-sm') + '</button>';
+    }
+    function edChip() {
+      const c = stabChipEl, k = busy(ed.stabilize) ? 'stabilize' : busy(ed.cleanup) ? 'cleanup' : '';
+      const fail = ['stabilize', 'cleanup'].find(x => ed[x] && ed[x].state === 'failed');
+      const any = isDone('stabilize') || isDone('cleanup');
+      c.classList.toggle('vp-on', !!showing && !k);
+      if (k) { const j = ed[k]; c.textContent = (j.state === 'queued' ? EDIT[k].what + ': waiting' : EDIT[k].verb + ' ' + progText(j)); c.dataset.tip = 'Settings > ' + EDIT[k].what + ' (time left is an estimate)'; }
+      else if (any) { c.textContent = showing ? EDIT[showing].name : 'Original'; c.dataset.tip = 'Switch between the original and the ' + ['stabilize', 'cleanup'].filter(isDone).map(x => EDIT[x].name.toLowerCase()).join(' and ') + ' cop' + (isDone('stabilize') && isDone('cleanup') ? 'ies' : 'y'); }
+      else if (fail) { c.textContent = EDIT[fail].what + ' failed'; c.dataset.tip = ed[fail].error || ''; }
+      else { c.hidden = true; return; }
       c.hidden = false;
-      c.classList.toggle('vp-on', showingStab);
-      c.textContent = stab.state === 'done' ? (showingStab ? 'Stabilized' : 'Original') :
-        stab.state === 'failed' ? 'Stabilize failed' : stab.state === 'queued' ? 'Stabilize: waiting' : 'Stabilizing ' + Math.round(stab.progress * 100) + '%';
-      c.dataset.tip = stab.state === 'done' ? 'Switch between the stabilized copy and the original' : 'Settings > Stabilize';
     }
-    function showStab(on, keepPref) {
-      if (!stab || stab.state !== 'done') return;
+    function showVer(k, keepPref) {
+      k = k || '';
+      if (k && !isDone(k)) return;
       const t = getT(), playing = !v.paused || (v.readyState === 0 && autoplay);
-      showingStab = !!on; if (!keepPref) store.set('stab:' + resumeKey, on ? null : false);
+      showing = k; if (!keepPref) store.set('ver:' + resumeKey, k);
       if (frameVid) { frameVid.remove(); frameVid = null; }
       resumeAt = t; quietResume = true;
-      if (on) {
+      if (k) {
         live = false; liveBase = 0; el.classList.remove('vp-live', 'vp-failed'); dead = false;
-        sources.length = 0; sources.push(encPath(stab.out) + '?v=' + Date.now()); origSources.forEach(x => sources.push(x)); srcIdx = 0;
+        sources.length = 0; sources.push(encPath(ed[k].out) + '?v=' + Date.now()); origSources.forEach(x => sources.push(x)); srcIdx = 0;
         msgEl.hidden = true; v.src = sources[0]; v.load(); if (playing) playSafe();
       } else { startOriginal(); if (!playing) v.pause(); }
-      stabChip();
+      edChip();
       if (!menu.hidden && menuView === 'main') drawMenu();
     }
-    on(stabChipEl, 'click', () => { if (stab && stab.state === 'done') showStab(!showingStab); else toggleMenu(true); });
-    cleanups.push(() => clearTimeout(stabPoll));
+    on(stabChipEl, 'click', () => {
+      const vers = [''].concat(['stabilize', 'cleanup'].filter(isDone));
+      if (vers.length > 1 && !busy(ed.stabilize) && !busy(ed.cleanup)) showVer(vers[(vers.indexOf(showing) + 1) % vers.length]); else toggleMenu(true);
+    });
+    cleanups.push(() => clearTimeout(edPoll));
 
-    if (stabPath) {
-      // ask the app whether a stabilized copy exists before loading, so the right file loads once (gives up waiting after 0.6 s)
+    if (editPath) {
+      // ask the app whether a copy exists before loading, so the right file loads once (gives up waiting after 0.8 s)
       let started = false;
       const go = () => {
         if (started || api.destroyed) return; started = true;
-        if (stab && stab.state === 'done' && stabPref()) { showingStab = true; sources.length = 0; sources.push(encPath(stab.out) + '?v=' + Date.now()); origSources.forEach(x => sources.push(x)); setSource(sources[0]); stabChip(); }
+        const k = verPref();
+        if (k) { showing = k; sources.length = 0; sources.push(encPath(ed[k].out) + '?v=' + Date.now()); origSources.forEach(x => sources.push(x)); setSource(sources[0]); edChip(); }
         else startOriginal();
       };
-      stabRefresh().then(go); setTimeout(go, 600);
+      edRefresh().then(go); setTimeout(go, 800);
     } else startOriginal();
     showControls();
     return api;

@@ -16,9 +16,10 @@
                      -Force (install even if the version is not newer)   -Yes (do not ask questions)
                      -Relaunch (used by the app's "Check for updates": reopen the gallery afterwards, even if nothing changed)
                      -Ffmpeg (also install ffmpeg if it is missing or too old, without asking)   -NoFfmpeg (never offer it)
+                     -Gyroflow (install or update the optional Gyroflow stabilizer in tools\gyroflow)
     Works with the PowerShell 5.1 that comes with Windows 10 and 11.
 #>
-param([string]$Package, [string]$Zip, [string]$Root, [switch]$Check, [switch]$Undo, [switch]$Force, [switch]$Yes, [switch]$Relaunch, [switch]$Ffmpeg, [switch]$NoFfmpeg)
+param([string]$Package, [string]$Zip, [string]$Root, [switch]$Check, [switch]$Undo, [switch]$Force, [switch]$Yes, [switch]$Relaunch, [switch]$Ffmpeg, [switch]$NoFfmpeg, [switch]$Gyroflow)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
@@ -357,6 +358,43 @@ function Install-Ffmpeg([string]$root, $c) {
     } finally { $zip.Dispose(); Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue }
     Say ('  installed ffmpeg ' + $c.version + ' in tools\ffmpeg\bin') 'Green'
 }
+function Install-Folder([string]$root, $c, [string]$name) {    # a whole program folder (e.g. tools\gyroflow), swapped in at the end
+    if ([string]$c.extractTo -notmatch '^tools/[A-Za-z0-9_-]+$') { throw ('Refusing to install ' + $name + ' outside tools\.') }
+    $mb = [math]::Round([int64]$c.size / 1MB)
+    Say ('Downloading ' + $name + ' ' + $c.version + ' (' + $mb + ' MB, ' + $c.source + ')...') 'Cyan'
+    $t = Join-Path ([IO.Path]::GetTempPath()) ('gallery-' + $name + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $z = Join-Path $t 'download.zip'
+    Get-Url ([string]$c.url) $z
+    if ((Hash $z) -ne ([string]$c.sha256).ToLower()) { Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue; throw ('The ' + $name + ' download does not match its checksum. Nothing was changed.') }
+    $dest = JP $root ([string]$c.extractTo); $new = $dest + '.new'; $old = $dest + '.old'
+    if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($z)
+    try {
+        foreach ($e in $zip.Entries) {
+            $n = $e.FullName.Replace('\', '/')
+            if ($n -match '(^|/)\.\.(/|$)' -or $n.StartsWith('/') -or $n -match ':') { throw ('Unsafe path in the ' + $name + ' download: ' + $n) }
+            if ($n.EndsWith('/')) { continue }
+            $out = JP $new $n
+            New-Item -ItemType Directory -Path (Split-Path -Parent $out) -Force | Out-Null
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $out, $true)
+        }
+    } finally { $zip.Dispose(); Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue }
+    Set-Content -LiteralPath (Join-Path $new 'installed-version.txt') -Value ([string]$c.version)
+    if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $dest) { Move-Item -LiteralPath $dest -Destination $old }
+    Move-Item -LiteralPath $new -Destination $dest
+    if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue }
+    Say ('  installed ' + $name + ' ' + $c.version + ' in ' + ([string]$c.extractTo).Replace('/', '\')) 'Green'
+}
+function Invoke-GyroflowStep([string]$root) {
+    if (-not $Gyroflow -or -not $root) { return 0 }
+    $comp = Get-Components $root; if (-not $comp -or -not $comp.gyroflow) { Say 'This update has no Gyroflow download.' 'Yellow'; return 0 }
+    $c = $comp.gyroflow
+    $vf = JP $root ([string]$c.extractTo) 'installed-version.txt'
+    if ((Test-Path -LiteralPath $vf) -and ((Get-Content -LiteralPath $vf | Select-Object -First 1) -eq [string]$c.version)) { Say ('Gyroflow ' + $c.version + ' is already installed.') 'Green'; return 0 }
+    try { Install-Folder $root $c 'Gyroflow'; return 0 } catch { Say ('Gyroflow was not installed: ' + $_.Exception.Message) 'Red'; return 2 }
+}
 function Invoke-FfmpegStep([string]$root) {
     if ($NoFfmpeg -or -not $root) { return 0 }
     $comp = Get-Components $root; if (-not $comp -or -not $comp.ffmpeg) { return 0 }
@@ -464,6 +502,7 @@ $script:GalleryRoot = $null
 $out = @(Invoke-Main)
 $code = 0; if ($out.Count -gt 0 -and $out[-1] -is [int]) { $code = $out[-1] }
 if ($code -eq 0 -and -not $Undo) { $fc = @(Invoke-FfmpegStep $script:GalleryRoot); if ($fc.Count -gt 0 -and $fc[-1] -is [int]) { $code = $fc[-1] } }
+if ($code -eq 0 -and -not $Undo) { $gc = @(Invoke-GyroflowStep $script:GalleryRoot); if ($gc.Count -gt 0 -and $gc[-1] -is [int]) { $code = $gc[-1] } }
 if ($Relaunch) {
     if ($code -ne 0) { Read-Host 'Press Enter to reopen the gallery' | Out-Null } else { Say 'Reopening the gallery...' 'Cyan'; Start-Sleep -Seconds 2 }
     try { Open-Gallery $script:GalleryRoot } catch { Say ('Could not reopen the gallery: ' + $_.Exception.Message) 'Yellow' }

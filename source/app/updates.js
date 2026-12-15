@@ -52,7 +52,11 @@ function createUpdates({root, onInstall}) {
     const cur = current(), b = base(), canInstall = process.platform === 'win32' && fs.existsSync(ps1);
     const out = {supported: !!b || fs.existsSync(ps1), current: cur, canInstall};
     try {                                     // optional ffmpeg component (tools/update/components.json)
-      const c = JSON.parse(fs.readFileSync(path.join(dir, 'components.json'), 'utf8').replace(/^\uFEFF/, '')).ffmpeg;
+      const comps = JSON.parse(fs.readFileSync(path.join(dir, 'components.json'), 'utf8').replace(/^\uFEFF/, '')), c = comps.ffmpeg, g = comps.gyroflow;
+      if (g) {                                // on demand only: reported, never offered by the update button itself
+        let inst = null; try { inst = fs.readFileSync(path.join(root, ...g.extractTo.split('/'), 'installed-version.txt'), 'utf8').trim(); } catch (e) {}
+        out.gyroflow = {installed: inst, offer: g.version, sizeMB: Math.round(g.size / 1048576), source: g.source, upToDate: inst === g.version};
+      }
       if (c) { const st = await ffmpegStatus(root, c); out.ffmpeg = Object.assign(st, {offer: c.version, sizeMB: Math.round(c.size / 1048576), source: c.source}); }
     } catch (e) {}
     if (!b) return Object.assign(out, {available: false, reason: 'no update address in tools/update/update-url.txt'});
@@ -62,12 +66,12 @@ function createUpdates({root, onInstall}) {
     cache = {t: Date.now(), r};
     return Object.assign(out, r, {available: newer(r.latest, cur)});
   }
-  function install(withFfmpeg) {
+  function install(withFfmpeg, withGyroflow) {
     if (process.platform !== 'win32') throw new Error('Installing from the app works on Windows. On this computer, run the updater by hand.');
     if (!fs.existsSync(ps1)) throw new Error('The updater (tools\\update\\update.ps1) is not on this drive.');
     // its own console window, so the person sees progress; -Relaunch reopens the gallery when it is done
     const args = ['/c', 'start', '"Gallery update"', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass',
-                  '-File', `"${ps1}"`, '-Root', `"${root.replace(/\\$/, '\\.')}"`, '-Yes', '-Relaunch'].concat(withFfmpeg ? ['-Ffmpeg'] : []);   // "E:\" would end in \" 
+                  '-File', `"${ps1}"`, '-Root', `"${root.replace(/\\$/, '\\.')}"`, '-Yes', '-Relaunch'].concat(withFfmpeg ? ['-Ffmpeg'] : [], withGyroflow ? ['-Gyroflow'] : []);   // "E:\" would end in \" 
     const p = cp.spawn(process.env.ComSpec || 'cmd.exe', args, {detached: true, stdio: 'ignore', windowsVerbatimArguments: true, cwd: root});
     p.unref();
     if (onInstall) setTimeout(onInstall, 600);   // the app must close so app.asar can be replaced
@@ -82,7 +86,7 @@ function createUpdates({root, onInstall}) {
       if (req.headers['x-gallery'] !== '1') return send(res, 403, {error: 'bad request'});   // only the gallery page may ask
       const body = await new Promise(r => { let b = ''; req.on('data', d => { if (b.length < 1e4) b += d; }); req.on('end', () => r(b)); });
       let opts = {}; try { opts = JSON.parse(body || '{}'); } catch (e) {}
-      try { install(!!opts.ffmpeg); return send(res, 200, {ok: true}); } catch (e) { return send(res, 400, {error: e.message}); }
+      try { install(!!opts.ffmpeg, !!opts.gyroflow); return send(res, 200, {ok: true}); } catch (e) { return send(res, 400, {error: e.message}); }
     }
     return send(res, 404, {error: 'not found'});
   };

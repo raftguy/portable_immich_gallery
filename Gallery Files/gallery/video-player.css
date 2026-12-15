@@ -172,3 +172,6 @@ a.vp-link{color:var(--acc,#8fb7c9);word-break:break-all}
 .vp-stabchip.vp-on{border-color:var(--vp-accent);color:var(--vp-accent)}
 .vp-stabx{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;margin-right:-6px}
 .vp-stabx:hover{background:rgba(255,255,255,.15)}
+.vp-mi.vp-two{height:auto;min-height:44px;padding-top:6px;padding-bottom:6px}
+.vp-mi span small{display:block;font-size:11.5px;opacity:.6;margin-top:1px}
+.vp-menu .vp-two em{font-size:12.5px;opacity:.8}
