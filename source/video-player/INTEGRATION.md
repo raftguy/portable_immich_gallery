@@ -79,3 +79,7 @@ Play/pause, replay at the end, volume with slider (scroll wheel works on it), cu
 ## Rotation
 
 The player follows the rotation stored in the video file (Chrome/Electron apply it, the live ffmpeg stream keeps or applies it; checked for .mp4, .mov, the stream-copied live stream and the transcoded live stream). For files whose stored rotation is wrong, gear menu > Rotate (or R / ] and [) turns the video in 90 degree steps. It is remembered per video (localStorage `gvp:rot:<asset id>`), fits the turned picture to the window, and works with zoom and Enhance.
+
+## Stabilize (app / server only)
+
+Needs `stabilize.js` next to `server.js` (in the app's app.asar and, for the node server, in tools/server/). Gear menu > Stabilize > "Make a steady copy" starts a background job in the app (ffmpeg vidstab two-pass, or deshake if vidstab is missing; one job at a time, others wait in a queue). Progress shows in a chip next to the time. The copy is saved next to the original as `<name>_stabilized.<ext>` (.mov/.mp4/.m4v keep their extension, other formats become .mp4), H.264 crf 18 + AAC, with the original's metadata (creation date, location, make/model and other container tags) and file modified date copied, ready to upload to Immich. When it is done the player switches to it; the chip (Stabilized / Original) or the menu toggle switches back and forth, remembered per video. Original files are never changed. Endpoints: GET /api/stabilize/status, POST /api/stabilize/start, POST /api/stabilize/cancel, each with ?path=<path relative to the gallery root>.

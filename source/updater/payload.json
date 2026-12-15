@@ -1,6 +1,7 @@
 {
   "version": "1.3.3",
   "notes": [
+    "Stabilize shaky videos on demand (gear menu > Stabilize). It saves a separate _stabilized copy and never changes the original",
     "Faster video zoom (settles in about a tenth of a second); the gear menu shows the player version",
     "Rotate videos whose stored rotation is wrong: gear menu > Rotate, or R / [ / ] (remembered per video)",
     "Refresh remembers thumbnails Immich only has at low resolution",
@@ -43,17 +44,42 @@
       "target": "{app}/resources/app.asar"
     },
     {
-      "source": "../app/server.js",
-      "target": "tools/server/server.js",
-      "onlyIfPresent": true
-    },
-    {
       "source": "../../Gallery Files/Make better video copies.bat",
       "target": "Make better video copies.bat"
     },
     {
       "source": "../../Gallery Files/make-video-copies.ps1",
       "target": "make-video-copies.ps1"
+    },
+    {
+      "source": "../app/server.js",
+      "target": "tools/server/server.js",
+      "onlyIfPresent": true
+    },
+    {
+      "source": "../app/refresh.js",
+      "target": "tools/server/refresh.js",
+      "onlyIfPresent": "tools/server/server.js"
+    },
+    {
+      "source": "../app/refresh.html",
+      "target": "tools/server/refresh.html",
+      "onlyIfPresent": "tools/server/server.js"
+    },
+    {
+      "source": "../app/updates.js",
+      "target": "tools/server/updates.js",
+      "onlyIfPresent": "tools/server/server.js"
+    },
+    {
+      "source": "../app/imgconv.js",
+      "target": "tools/server/imgconv.js",
+      "onlyIfPresent": "tools/server/server.js"
+    },
+    {
+      "source": "../app/stabilize.js",
+      "target": "tools/server/stabilize.js",
+      "onlyIfPresent": "tools/server/server.js"
     }
   ]
 }

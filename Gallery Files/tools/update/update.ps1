@@ -242,7 +242,9 @@ function Plan([object]$m, [string]$root, [string]$appDir) {
         $dest = Resolve-Target $root $appDir $f.target
         if (-not $dest) { $skipped += $f.target; continue }
         if ($f.onlyIfMissing -and (Test-Path -LiteralPath $dest)) { continue }
-        if ($f.onlyIfPresent -and -not (Test-Path -LiteralPath $dest)) { continue }   # e.g. tools\server\server.js on drives that use it
+        if ($f.onlyIfPresent) {                     # true: only if this file is there; "path": only if that file is there
+            $cond = $dest; if ($f.onlyIfPresent -is [string]) { $cond = Resolve-Target $root $appDir ([string]$f.onlyIfPresent) }
+            if (-not $cond -or -not (Test-Path -LiteralPath $cond)) { continue } }   # e.g. tools\server\server.js on drives that use it
         if ((Test-Path -LiteralPath $dest) -and (Hash $dest) -eq $f.sha256.ToLower()) { continue }
         $need += [pscustomobject]@{ target = $f.target; sha256 = $f.sha256.ToLower(); size = $f.size; dest = $dest; existed = (Test-Path -LiteralPath $dest) }
     }

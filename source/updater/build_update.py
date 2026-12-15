@@ -93,7 +93,7 @@ def main():
             if f.get("optional"):
                 print(f"  (skipped, not found: {f['source']})"); continue
             sys.exit(f"Missing file: {src}")
-        entries.append((src, f["target"], {k: True for k in ("onlyIfPresent", "onlyIfMissing") if f.get(k)}))
+        entries.append((src, f["target"], {k: f[k] for k in ("onlyIfPresent", "onlyIfMissing") if f.get(k)}))
 
     files, blobs, seen = [], {}, set()
     for src, target, flags in entries:

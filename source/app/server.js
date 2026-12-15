@@ -1,7 +1,7 @@
 'use strict';
 /* Family Gallery local server (Node built-ins only). Serves the gallery folder and converts videos LIVE with ffmpeg
-   when the browser cannot play them. Nothing is written except gallery/favorites.js, and what
-   Refresh from Immich (refresh.js) writes when the user starts it. */
+   when the browser cannot play them. Nothing is written except gallery/favorites.js, what
+   Refresh from Immich (refresh.js) writes when the user starts it, and <name>_stabilized copies (stabilize.js) the user asks for. */
 const http = require('http'), fs = require('fs'), path = require('path'), cp = require('child_process');
 const MIME = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json','.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.gif':'image/gif','.webp':'image/webp','.avif':'image/avif','.bmp':'image/bmp','.mp4':'video/mp4','.m4v':'video/mp4','.mov':'video/quicktime','.webm':'video/webm','.mkv':'video/x-matroska','.xmp':'text/plain','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.ico':'image/x-icon','.txt':'text/plain; charset=utf-8','.m3u':'audio/x-mpegurl','.heic':'image/heic'};
 
@@ -74,10 +74,13 @@ function startServer(opts) {
   }
   let refresh = null;                                                // Refresh from Immich (refresh.js); optional
   try { refresh = require('./refresh').createRefresh({root, settingsDir: opts.settingsDir, encrypt: opts.encrypt, decrypt: opts.decrypt}); } catch (e) { console.error('refresh unavailable: ' + e.message); }
+  let stabilize = null;                                              // on-demand video stabilization (stabilize.js); optional
+  try { stabilize = require('./stabilize').createStabilize({root, ffmpeg: FFM, ffprobe: FFP}); } catch (e) { console.error('stabilize unavailable: ' + e.message); }
   let updates = null;                                                // Check for updates (updates.js); optional
   try { updates = require('./updates').createUpdates({root, onInstall: opts.onUpdateInstall}); } catch (e) { console.error('updates unavailable: ' + e.message); }
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x'), q = u.searchParams; let p; try { p = decodeURIComponent(u.pathname); } catch (e) { return send(res, 400, 'bad'); }
+    if (stabilize && p.startsWith('/api/stabilize/')) return stabilize(req, res, p, q).catch(e => send(res, 500, String(e && e.message)));
     if (updates && p.startsWith('/api/update/')) return updates(req, res, p, q).catch(e => send(res, 500, String(e && e.message)));
     if (refresh && p.startsWith('/api/refresh/')) return refresh(req, res, p).catch(e => send(res, 500, String(e && e.message)));
     if (refresh && p === '/refresh') return file(req, res, path.join(__dirname, 'refresh.html'));
